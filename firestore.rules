@@ -1,0 +1,107 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidStudentProfile(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.studentName is string &&
+             data.studentName.size() >= 1 &&
+             data.studentName.size() <= 30 &&
+             data.avatarEmoji is string &&
+             data.avatarEmoji.size() >= 1 &&
+             data.avatarEmoji.size() <= 16 &&
+             data.soundEnabled is bool &&
+             data.totalStars is int &&
+             data.totalStars >= 0 &&
+             data.totalStars <= 100000 &&
+             data.quizzesCompleted is int &&
+             data.quizzesCompleted >= 0 &&
+             data.quizzesCompleted <= 10000 &&
+             data.gamesCompleted is int &&
+             data.gamesCompleted >= 0 &&
+             data.gamesCompleted <= 10000 &&
+             data.completedLessonIds is list &&
+             data.completedLessonIds.size() <= 400 &&
+             (data.completedLessonIds.size() == 0 || data.completedLessonIds[0] is string) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isProfileSettingsAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'avatarEmoji', 'soundEnabled', 'updatedAt']);
+    }
+
+    function isProgressAdvanceAction() {
+      return incoming().totalStars >= existing().totalStars &&
+             incoming().quizzesCompleted >= existing().quizzesCompleted &&
+             incoming().gamesCompleted >= existing().gamesCompleted &&
+             incoming().completedLessonIds.size() >= existing().completedLessonIds.size() &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['totalStars', 'quizzesCompleted', 'gamesCompleted', 'completedLessonIds', 'updatedAt']);
+    }
+
+    function isProgressResetAction() {
+      return incoming().totalStars == 0 &&
+             incoming().quizzesCompleted == 0 &&
+             incoming().gamesCompleted == 0 &&
+             incoming().completedLessonIds.size() == 0 &&
+             incoming().diff(existing()).affectedKeys().hasOnly(['totalStars', 'quizzesCompleted', 'gamesCompleted', 'completedLessonIds', 'updatedAt']);
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'studentName', 'avatarEmoji', 'soundEnabled',
+                         'totalStars', 'quizzesCompleted', 'gamesCompleted',
+                         'completedLessonIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'studentName', 'avatarEmoji', 'soundEnabled',
+                         'totalStars', 'quizzesCompleted', 'gamesCompleted',
+                         'completedLessonIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidStudentProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidStudentProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isProfileSettingsAction() ||
+                         isProgressAdvanceAction() ||
+                         isProgressResetAction()
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+  }
+}

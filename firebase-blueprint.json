@@ -1,0 +1,73 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Stores a Grade 4 student's profile preferences, earned stars, quiz/game counts, and completed lesson IDs.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching the document ID."
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Student display name (1 to 30 characters)."
+        },
+        "avatarEmoji": {
+          "type": "string",
+          "description": "Selected avatar emoji (1 to 16 characters)."
+        },
+        "soundEnabled": {
+          "type": "boolean",
+          "description": "Whether synthesized audio feedback is enabled."
+        },
+        "totalStars": {
+          "type": "integer",
+          "description": "Total stars earned across quizzes and mini-games."
+        },
+        "quizzesCompleted": {
+          "type": "integer",
+          "description": "Total quizzes finished by the student."
+        },
+        "gamesCompleted": {
+          "type": "integer",
+          "description": "Total mini-games finished by the student."
+        },
+        "completedLessonIds": {
+          "type": "array",
+          "description": "Bounded list of completed curriculum lesson identifiers."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "studentName",
+        "avatarEmoji",
+        "soundEnabled",
+        "totalStars",
+        "quizzesCompleted",
+        "gamesCompleted",
+        "completedLessonIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/StudentProfile"
+      },
+      "description": "Per-user Grade 4 student profile and learning progress."
+    }
+  }
+}

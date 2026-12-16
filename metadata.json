@@ -1,0 +1,6 @@
+{
+  "name": "KuizeKlasa4",
+  "description": "Aplikacion edukativ interaktiv me kuize, mësime dhe mini-lojëra për klasën e 4-t.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

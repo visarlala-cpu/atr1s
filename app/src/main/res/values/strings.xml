@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">KuizeKlasa4</string>
+    <string name="subtitle_grade_4">Klasa e 4-t • Pegi</string>
+    <string name="nav_subjects">Lëndët</string>
+    <string name="nav_trophies">Medaljet</string>
+    <string name="nav_profile">Profili</string>
+    <string name="sign_in_google">Hyr me Google</string>
+    <string name="sign_out_label">Dil nga llogaria</string>
+    <string name="search_lessons_hint">Kërko mësimin ose kapitullin...</string>
+    <string name="all_periods">Të gjitha</string>
+    <string name="hero_banner_desc">Ilustrim edukativ i aplikacionit KuizeKlasa4</string>
+    <string name="back_button_desc">Kthehu prapa</string>
+    <string name="sound_toggle_desc">Ndrysho zërin</string>
+    <string name="avatar_button_desc">Ndrysho profilin e nxënësit</string>
+</resources>
