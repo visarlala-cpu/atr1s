@@ -24,16 +24,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -60,9 +65,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ai.SmartTutorRepository
 import com.example.audio.SoundManager
+import com.example.audio.rememberTextToSpeechHelper
 import com.example.data.Lesson
+import com.example.data.QuizQuestion
 import com.example.data.Subject
+import com.example.ui.components.QuestionHintSheet
+import com.example.ui.components.bouncyPress
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
@@ -73,57 +83,95 @@ fun QuizPlayScreen(
     subject: Subject,
     lesson: Lesson,
     soundManager: SoundManager,
+    tutorRepository: SmartTutorRepository? = null,
     onQuizCompleted: (starsEarned: Long) -> Unit,
     onBack: () -> Unit,
     onReturnToLesson: () -> Unit
 ) {
+    QuizSessionView(
+        subject = subject,
+        sessionId = lesson.id,
+        headerTitle = lesson.titulli,
+        questions = lesson.kuizi,
+        finishButtonLabel = "Kthehu te Mësimi",
+        bonusStarsAmount = 5L,
+        soundManager = soundManager,
+        tutorRepository = tutorRepository,
+        onCompleted = onQuizCompleted,
+        onBack = onBack,
+        onFinish = onReturnToLesson
+    )
+}
+
+@Composable
+internal fun QuizSessionView(
+    subject: Subject,
+    sessionId: String,
+    headerTitle: String,
+    questions: List<QuizQuestion>,
+    finishButtonLabel: String,
+    bonusStarsAmount: Long,
+    soundManager: SoundManager,
+    tutorRepository: SmartTutorRepository? = null,
+    onCompleted: (starsEarned: Long) -> Unit,
+    onBack: () -> Unit,
+    onFinish: () -> Unit
+) {
     BackHandler(onBack = onBack)
 
-    val questions = lesson.kuizi
-    var currentIndex by rememberSaveable(lesson.id) { mutableIntStateOf(0) }
-    var selectedOption by rememberSaveable(lesson.id, currentIndex) { mutableStateOf<Int?>(null) }
-    var correctCount by rememberSaveable(lesson.id) { mutableIntStateOf(0) }
-    var showResults by rememberSaveable(lesson.id) { mutableStateOf(false) }
-    var rewardRecorded by rememberSaveable(lesson.id) { mutableStateOf(false) }
+    val tts = rememberTextToSpeechHelper()
+    var currentIndex by rememberSaveable(sessionId) { mutableIntStateOf(0) }
+    var selectedOption by rememberSaveable(sessionId, currentIndex) { mutableStateOf<Int?>(null) }
+    var correctCount by rememberSaveable(sessionId) { mutableIntStateOf(0) }
+    var streakCount by rememberSaveable(sessionId) { mutableIntStateOf(0) }
+    var showResults by rememberSaveable(sessionId) { mutableStateOf(false) }
+    var rewardRecorded by rememberSaveable(sessionId) { mutableStateOf(false) }
+    var showHintSheet by remember { mutableStateOf(false) }
 
     if (questions.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Nuk ka pyetje për këtë mësim.", style = MaterialTheme.typography.titleMedium)
+            Text("Nuk ka pyetje për këtë test.", style = MaterialTheme.typography.titleMedium)
         }
         return
     }
 
     if (showResults) {
+        val totalQ = questions.size.coerceAtLeast(1)
+        val passPercent = (correctCount * 100) / totalQ
+        val isHighScore = passPercent >= 80
+        val isMidScore = passPercent >= 40
         val baseStars = correctCount * 5L
-        val bonusStars = if (correctCount >= (questions.size - 1).coerceAtLeast(1)) 5L else 0L
+        val bonusStars = if (isHighScore) bonusStarsAmount else 0L
         val totalEarned = (baseStars + bonusStars).coerceAtLeast(2L)
 
         LaunchedEffect(showResults) {
             if (!rewardRecorded) {
                 rewardRecorded = true
-                soundManager.playCelebration()
-                onQuizCompleted(totalEarned)
+                soundManager.playVictoryFanfare(highScore = isHighScore)
+                onCompleted(totalEarned)
             }
         }
 
         QuizResultView(
             subjectColor = subject.color,
-            title = if (correctCount >= 4) "Shkëlqyeshëm!" else if (correctCount >= 2) "Punë e mirë!" else "Vazhdo të ushtrohesh!",
-            emoji = if (correctCount >= 4) "🏆" else if (correctCount >= 2) "🌟" else "💪",
+            title = if (isHighScore) "Shkëlqyeshëm!" else if (isMidScore) "Punë e mirë!" else "Vazhdo të ushtrohesh!",
+            emoji = if (isHighScore) "🏆" else if (isMidScore) "🌟" else "💪",
             scoreLabel = "$correctCount nga ${questions.size} përgjigje të sakta",
             starsEarned = totalEarned,
-            bonusApplied = bonusStars > 0,
+            bonusStarsEarned = bonusStars,
+            finishButtonLabel = finishButtonLabel,
             onReplay = {
                 soundManager.playTap()
                 currentIndex = 0
                 selectedOption = null
                 correctCount = 0
+                streakCount = 0
                 rewardRecorded = false
                 showResults = false
             },
             onFinish = {
                 soundManager.playTap()
-                onReturnToLesson()
+                onFinish()
             }
         )
         return
@@ -161,16 +209,31 @@ fun QuizPlayScreen(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer
-                ) {
-                    Text(
-                        text = "✅ $correctCount të sakta",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (streakCount >= 2) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.tertiaryContainer
+                        ) {
+                            Text(
+                                text = "🔥 Seri: $streakCount",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Text(
+                            text = "✅ $correctCount të sakta",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
 
@@ -193,13 +256,33 @@ fun QuizPlayScreen(
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = lesson.titulli,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = subject.color
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = headerTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = subject.color,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = {
+                                soundManager.playTap()
+                                tts.speakOrStop(question.pyetja)
+                            },
+                            modifier = Modifier.testTag("quiz_tts_button")
+                        ) {
+                            Icon(
+                                imageVector = if (tts.isSpeaking) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
+                                contentDescription = "Dëgjo pyetjen",
+                                tint = subject.color
+                            )
+                        }
+                    }
                     Text(
                         text = question.pyetja,
                         style = MaterialTheme.typography.titleLarge,
@@ -212,6 +295,7 @@ fun QuizPlayScreen(
                 question.alternativat.forEachIndexed { idx, optionText ->
                     val isCorrectOption = idx == question.indeksSakte
                     val isSelected = selectedOption == idx
+                    val interactionSource = remember(currentIndex, idx) { MutableInteractionSource() }
 
                     val containerColor = when {
                         !isAnswered -> MaterialTheme.colorScheme.surface
@@ -244,13 +328,21 @@ fun QuizPlayScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp)
+                            .bouncyPress(interactionSource)
                             .clip(RoundedCornerShape(18.dp))
-                            .clickable(enabled = !isAnswered) {
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                enabled = !isAnswered
+                            ) {
+                                tts.stop()
                                 selectedOption = idx
                                 if (idx == question.indeksSakte) {
                                     correctCount++
-                                    soundManager.playCorrect()
+                                    streakCount++
+                                    soundManager.playCorrect(streakCount)
                                 } else {
+                                    streakCount = 0
                                     soundManager.playWrong()
                                 }
                             }
@@ -374,7 +466,51 @@ fun QuizPlayScreen(
                     }
                 }
             }
+
+            if (tutorRepository != null) {
+                OutlinedButton(
+                    onClick = {
+                        tts.stop()
+                        soundManager.playTap()
+                        showHintSheet = true
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("quiz_ai_hint_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        if (isAnswered && selectedOption != question.indeksSakte) {
+                            "🤖 Shpjego hap pas hapi me Ndihmësin AI"
+                        } else {
+                            "🤖 Kërko Ndihmë nga Mësuesi AI"
+                        }
+                    )
+                }
+            }
         }
+    }
+
+    if (showHintSheet && tutorRepository != null) {
+        val wrongText = selectedOption?.let { idx ->
+            if (idx != question.indeksSakte) question.alternativat.getOrNull(idx) else null
+        }
+        QuestionHintSheet(
+            subjectName = subject.emri,
+            questionText = question.pyetja,
+            options = question.alternativat,
+            wrongChoiceText = wrongText,
+            correctAnswerText = question.alternativat.getOrElse(question.indeksSakte) { "" },
+            tutorRepository = tutorRepository,
+            onDismiss = { showHintSheet = false }
+        )
     }
 }
 
@@ -385,7 +521,9 @@ internal fun QuizResultView(
     emoji: String,
     scoreLabel: String,
     starsEarned: Long,
-    bonusApplied: Boolean,
+    bonusApplied: Boolean = false,
+    bonusStarsEarned: Long = if (bonusApplied) 5L else 0L,
+    finishButtonLabel: String = "Kthehu te Mësimi",
     onReplay: () -> Unit,
     onFinish: () -> Unit
 ) {
@@ -438,9 +576,9 @@ internal fun QuizResultView(
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
-                        if (bonusApplied) {
+                        if (bonusStarsEarned > 0) {
                             Text(
-                                text = "Përfshin +5 ⭐ bonus për rezultat të lartë!",
+                                text = "Përfshin +$bonusStarsEarned ⭐ bonus për rezultat të lartë!",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                             )
@@ -458,7 +596,7 @@ internal fun QuizResultView(
                         .testTag("result_finish_button")
                 ) {
                     Text(
-                        text = "Kthehu te Mësimi",
+                        text = finishButtonLabel,
                         style = MaterialTheme.typography.titleMedium,
                         color = Color.White
                     )

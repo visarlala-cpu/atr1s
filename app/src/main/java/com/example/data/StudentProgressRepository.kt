@@ -7,6 +7,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -62,21 +63,18 @@ class StudentProgressRepository(
             val uid = requireUserId()
             check(uid == userId) { "Përdoruesi i kyçur ndryshoi." }
             val docRef = db.collection("users").document(uid)
-            val snap = docRef.get().await()
+            val snap = try {
+                docRef.get().await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val cached = runCatching { docRef.get(Source.CACHE).await() }.getOrNull()
+                if (cached != null && cached.exists()) return Result.success(Unit)
+                throw e
+            }
             if (!snap.exists()) {
                 val safeName = defaultName.trim().ifBlank { "Atris" }.take(30)
-                val payload = mapOf(
-                    "userId" to uid,
-                    "studentName" to safeName,
-                    "avatarEmoji" to "🚀",
-                    "soundEnabled" to true,
-                    "totalStars" to 0L,
-                    "quizzesCompleted" to 0L,
-                    "gamesCompleted" to 0L,
-                    "completedLessonIds" to emptyList<String>(),
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
+                val payload = buildInitialProfilePayload(uid, safeName)
                 docRef.set(payload).await()
             }
             Result.success(Unit)
@@ -86,6 +84,26 @@ class StudentProgressRepository(
             handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
         }
+    }
+
+    private fun buildInitialProfilePayload(uid: String, safeName: String): Map<String, Any> = mapOf(
+        "userId" to uid,
+        "studentName" to safeName.trim().ifBlank { "Atris" }.take(30),
+        "avatarEmoji" to "🚀",
+        "soundEnabled" to true,
+        "totalStars" to 0L,
+        "quizzesCompleted" to 0L,
+        "gamesCompleted" to 0L,
+        "completedLessonIds" to emptyList<String>(),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+
+    private fun isNotFoundError(error: Throwable): Boolean {
+        val fsError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        return fsError?.code == FirebaseFirestoreException.Code.NOT_FOUND
     }
 
     suspend fun updateProfileSettings(
@@ -100,15 +118,24 @@ class StudentProgressRepository(
             check(uid == userId) { "Përdoruesi i kyçur ndryshoi." }
             val safeName = studentName.trim().ifBlank { "Nxënës" }.take(30)
             val safeAvatar = avatarEmoji.trim().ifBlank { "🚀" }.take(16)
-            db.collection("users").document(uid)
-                .update(
-                    mapOf(
-                        "studentName" to safeName,
-                        "avatarEmoji" to safeAvatar,
-                        "soundEnabled" to soundEnabled,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+            val docRef = db.collection("users").document(uid)
+            val updates = mapOf(
+                "studentName" to safeName,
+                "avatarEmoji" to safeAvatar,
+                "soundEnabled" to soundEnabled,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            try {
+                docRef.update(updates).await()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (isNotFoundError(e)) {
+                    docRef.set(buildInitialProfilePayload(uid, safeName)).await()
+                    docRef.update(updates).await()
+                } else {
+                    throw e
+                }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -139,7 +166,18 @@ class StudentProgressRepository(
             if (lessonId.isNotBlank()) {
                 updates["completedLessonIds"] = FieldValue.arrayUnion(lessonId)
             }
-            db.collection("users").document(uid).update(updates).await()
+            val docRef = db.collection("users").document(uid)
+            try {
+                docRef.update(updates).await()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (isNotFoundError(e)) {
+                    docRef.set(buildInitialProfilePayload(uid, "Atris")).await()
+                    docRef.update(updates).await()
+                } else {
+                    throw e
+                }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -154,16 +192,24 @@ class StudentProgressRepository(
         return try {
             val uid = requireUserId()
             check(uid == userId) { "Përdoruesi i kyçur ndryshoi." }
-            db.collection("users").document(uid)
-                .update(
-                    mapOf(
-                        "totalStars" to 0L,
-                        "quizzesCompleted" to 0L,
-                        "gamesCompleted" to 0L,
-                        "completedLessonIds" to emptyList<String>(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+            val docRef = db.collection("users").document(uid)
+            val updates = mapOf(
+                "totalStars" to 0L,
+                "quizzesCompleted" to 0L,
+                "gamesCompleted" to 0L,
+                "completedLessonIds" to emptyList<String>(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            try {
+                docRef.update(updates).await()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (isNotFoundError(e)) {
+                    docRef.set(buildInitialProfilePayload(uid, "Atris")).await()
+                } else {
+                    throw e
+                }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

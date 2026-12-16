@@ -253,6 +253,28 @@ object CurriculumRepository {
 
     val totalLessonCount: Int by lazy { subjects.sumOf { it.totalLessons } }
 
+    val assessments: List<SubjectAssessment> by lazy {
+        buildAllAssessments(subjects, ::shuffleQuestionOptions)
+    }
+
+    private val assessmentById: Map<String, SubjectAssessment> by lazy {
+        assessments.associateBy { it.id }
+    }
+
+    private val chapterAssessmentByKey: Map<Triple<String, Int, String>, SubjectAssessment> by lazy {
+        assessments
+            .filter { it.kind == AssessmentKind.CHAPTER_FINAL && it.chapterTitle != null }
+            .associateBy { Triple(it.subjectId, it.periodNum, it.chapterTitle!!) }
+    }
+
+    private val periodAssessmentByKey: Map<Pair<String, Int>, SubjectAssessment> by lazy {
+        assessments
+            .filter { it.kind == AssessmentKind.PERIOD_TEST }
+            .associateBy { it.subjectId to it.periodNum }
+    }
+
+    fun isAssessmentId(id: String): Boolean = id.startsWith("test_")
+
     fun findSubject(subjectId: String): Subject? = subjects.firstOrNull { it.id == subjectId }
 
     fun findLesson(lessonId: String): Pair<Subject, Lesson>? {
@@ -261,6 +283,18 @@ object CurriculumRepository {
             if (lesson != null) return s to lesson
         }
         return null
+    }
+
+    fun getChapterAssessment(subjectId: String, periodNum: Int, chapterTitle: String): SubjectAssessment? =
+        chapterAssessmentByKey[Triple(subjectId, periodNum, chapterTitle)]
+
+    fun getPeriodAssessment(subjectId: String, periodNum: Int): SubjectAssessment? =
+        periodAssessmentByKey[subjectId to periodNum]
+
+    fun findAssessment(assessmentId: String): Pair<Subject, SubjectAssessment>? {
+        val assessment = assessmentById[assessmentId] ?: return null
+        val subject = findSubject(assessment.subjectId) ?: return null
+        return subject to assessment
     }
 
     val avatarOptions = listOf(
@@ -275,15 +309,35 @@ object CurriculumRepository {
             emoji = "🌱",
             description = "Përfundo mësimin e parë me kuiz ose mini-lojë.",
             requirementLabel = "1 mësim",
+            category = TrophyCategory.QUIZ,
+            tierLabel = "Bronzi",
+            progressFraction = { _, completed, _, _, _ -> (completed / 1f).coerceIn(0f, 1f) },
+            progressText = { _, completed, _, _, _ -> "${completed.coerceAtMost(1)} / 1 mësim" },
             isUnlocked = { _, completed, _, _, _ -> completed >= 1 }
         ),
         Trophy(
-            id = "star_collector",
-            title = "Mbledhës Yjesh",
-            emoji = "⭐",
-            description = "Fito të paktën 25 yje nga përgjigjet e sakta.",
-            requirementLabel = "25 yje",
-            isUnlocked = { stars, _, _, _, _ -> stars >= 25 }
+            id = "quiz_beginner",
+            title = "Fillestar i Kuizeve",
+            emoji = "📝",
+            description = "Përfundo kuizin e parë mësimor.",
+            requirementLabel = "1 kuiz",
+            category = TrophyCategory.QUIZ,
+            tierLabel = "Bronzi",
+            progressFraction = { _, _, quizzes, _, _ -> (quizzes / 1f).coerceIn(0f, 1f) },
+            progressText = { _, _, quizzes, _, _ -> "${quizzes.coerceAtMost(1)} / 1 kuiz" },
+            isUnlocked = { _, _, quizzes, _, _ -> quizzes >= 1 }
+        ),
+        Trophy(
+            id = "quiz_enthusiast",
+            title = "Adhurues i Kuizeve",
+            emoji = "💡",
+            description = "Përfundo me sukses 3 kuize mësimore.",
+            requirementLabel = "3 kuize",
+            category = TrophyCategory.QUIZ,
+            tierLabel = "Argjendi",
+            progressFraction = { _, _, quizzes, _, _ -> (quizzes / 3f).coerceIn(0f, 1f) },
+            progressText = { _, _, quizzes, _, _ -> "${quizzes.coerceAtMost(3)} / 3 kuize" },
+            isUnlocked = { _, _, quizzes, _, _ -> quizzes >= 3 }
         ),
         Trophy(
             id = "quiz_champion",
@@ -291,7 +345,35 @@ object CurriculumRepository {
             emoji = "🎯",
             description = "Përfundo me sukses 5 kuize mësimore.",
             requirementLabel = "5 kuize",
+            category = TrophyCategory.QUIZ,
+            tierLabel = "Ari",
+            progressFraction = { _, _, quizzes, _, _ -> (quizzes / 5f).coerceIn(0f, 1f) },
+            progressText = { _, _, quizzes, _, _ -> "${quizzes.coerceAtMost(5)} / 5 kuize" },
             isUnlocked = { _, _, quizzes, _, _ -> quizzes >= 5 }
+        ),
+        Trophy(
+            id = "quiz_grandmaster",
+            title = "Gjeni i Kuizeve",
+            emoji = "🧠",
+            description = "Përfundo 12 kuize dhe trego njohuri të shkëlqyera!",
+            requirementLabel = "12 kuize",
+            category = TrophyCategory.QUIZ,
+            tierLabel = "Legjendë",
+            progressFraction = { _, _, quizzes, _, _ -> (quizzes / 12f).coerceIn(0f, 1f) },
+            progressText = { _, _, quizzes, _, _ -> "${quizzes.coerceAtMost(12)} / 12 kuize" },
+            isUnlocked = { _, _, quizzes, _, _ -> quizzes >= 12 }
+        ),
+        Trophy(
+            id = "game_rookie",
+            title = "Lojtar i Gëzuar",
+            emoji = "🎲",
+            description = "Përfundo mini-lojën e parë edukative.",
+            requirementLabel = "1 lojë",
+            category = TrophyCategory.GAME,
+            tierLabel = "Bronzi",
+            progressFraction = { _, _, _, games, _ -> (games / 1f).coerceIn(0f, 1f) },
+            progressText = { _, _, _, games, _ -> "${games.coerceAtMost(1)} / 1 lojë" },
+            isUnlocked = { _, _, _, games, _ -> games >= 1 }
         ),
         Trophy(
             id = "game_master",
@@ -299,7 +381,47 @@ object CurriculumRepository {
             emoji = "🎮",
             description = "Përfundo 5 mini-lojëra edukative.",
             requirementLabel = "5 lojëra",
+            category = TrophyCategory.GAME,
+            tierLabel = "Argjendi",
+            progressFraction = { _, _, _, games, _ -> (games / 5f).coerceIn(0f, 1f) },
+            progressText = { _, _, _, games, _ -> "${games.coerceAtMost(5)} / 5 lojëra" },
             isUnlocked = { _, _, _, games, _ -> games >= 5 }
+        ),
+        Trophy(
+            id = "arcade_hero",
+            title = "Hero i Lojërave",
+            emoji = "🕹️",
+            description = "Fito 12 mini-lojëra në aventura të ndryshme!",
+            requirementLabel = "12 lojëra",
+            category = TrophyCategory.GAME,
+            tierLabel = "Ari",
+            progressFraction = { _, _, _, games, _ -> (games / 12f).coerceIn(0f, 1f) },
+            progressText = { _, _, _, games, _ -> "${games.coerceAtMost(12)} / 12 lojëra" },
+            isUnlocked = { _, _, _, games, _ -> games >= 12 }
+        ),
+        Trophy(
+            id = "star_collector",
+            title = "Mbledhës Yjesh",
+            emoji = "⭐",
+            description = "Fito të paktën 25 yje nga përgjigjet e sakta.",
+            requirementLabel = "25 yje",
+            category = TrophyCategory.MASTERY,
+            tierLabel = "Bronzi",
+            progressFraction = { stars, _, _, _, _ -> (stars / 25f).coerceIn(0f, 1f) },
+            progressText = { stars, _, _, _, _ -> "${stars.coerceAtMost(25)} / 25 yje" },
+            isUnlocked = { stars, _, _, _, _ -> stars >= 25 }
+        ),
+        Trophy(
+            id = "star_supernova",
+            title = "Yll Shkëlqyes",
+            emoji = "🌟",
+            description = "Mblidh 75 yje në aventurën tënde mësimore!",
+            requirementLabel = "75 yje",
+            category = TrophyCategory.MASTERY,
+            tierLabel = "Argjendi",
+            progressFraction = { stars, _, _, _, _ -> (stars / 75f).coerceIn(0f, 1f) },
+            progressText = { stars, _, _, _, _ -> "${stars.coerceAtMost(75)} / 75 yje" },
+            isUnlocked = { stars, _, _, _, _ -> stars >= 75 }
         ),
         Trophy(
             id = "explorer_subjects",
@@ -307,7 +429,23 @@ object CurriculumRepository {
             emoji = "🧭",
             description = "Përfundo mësime në të paktën 4 lëndë të ndryshme.",
             requirementLabel = "4 lëndë",
+            category = TrophyCategory.MASTERY,
+            tierLabel = "Argjendi",
+            progressFraction = { _, _, _, _, subjectsTouched -> (subjectsTouched / 4f).coerceIn(0f, 1f) },
+            progressText = { _, _, _, _, subjectsTouched -> "${subjectsTouched.coerceAtMost(4)} / 4 lëndë" },
             isUnlocked = { _, _, _, _, subjectsTouched -> subjectsTouched >= 4 }
+        ),
+        Trophy(
+            id = "all_subjects_hero",
+            title = "Udhëtar i Dijes",
+            emoji = "🗺️",
+            description = "Përfundo të paktën një mësim në të 9 lëndët shkollore!",
+            requirementLabel = "9 lëndë",
+            category = TrophyCategory.MASTERY,
+            tierLabel = "Ari",
+            progressFraction = { _, _, _, _, subjectsTouched -> (subjectsTouched / 9f).coerceIn(0f, 1f) },
+            progressText = { _, _, _, _, subjectsTouched -> "${subjectsTouched.coerceAtMost(9)} / 9 lëndë" },
+            isUnlocked = { _, _, _, _, subjectsTouched -> subjectsTouched >= 9 }
         ),
         Trophy(
             id = "super_scholar",
@@ -315,6 +453,14 @@ object CurriculumRepository {
             emoji = "👑",
             description = "Mblidh 150 yje dhe përfundo 15 mësime!",
             requirementLabel = "150 yje & 15 mësime",
+            category = TrophyCategory.MASTERY,
+            tierLabel = "Legjendë",
+            progressFraction = { stars, completed, _, _, _ ->
+                (((stars / 150f).coerceIn(0f, 1f)) + ((completed / 15f).coerceIn(0f, 1f))) / 2f
+            },
+            progressText = { stars, completed, _, _, _ ->
+                "${stars.coerceAtMost(150)}/150 ⭐ • ${completed.coerceAtMost(15)}/15 mësime"
+            },
             isUnlocked = { stars, completed, _, _, _ -> stars >= 150 && completed >= 15 }
         )
     )

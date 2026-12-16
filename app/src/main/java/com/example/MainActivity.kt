@@ -15,6 +15,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.ai.configureAppCheck
+import com.example.data.StudentPrefsStore
 import com.example.data.StudentProgressRepository
 import com.example.ui.AuthenticatedKuizeShell
 import com.example.ui.KuizeViewModel
@@ -28,6 +30,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
             KuizeKlasa4Theme {
@@ -65,6 +68,7 @@ private fun KuizeApp() {
                         val dbId = appContext.getString(R.string.firestore_database_id)
                         val db = FirebaseFirestore.getInstance(dbId)
                         val repo = StudentProgressRepository(db = db, auth = auth)
+                        val prefsStore = StudentPrefsStore(appContext)
                         val defaultName = user.displayName
                             ?.trim()
                             ?.substringBefore(' ')
@@ -72,6 +76,7 @@ private fun KuizeApp() {
                             ?: "Atris"
                         KuizeViewModel(
                             repository = repo,
+                            prefsStore = prefsStore,
                             currentUserId = user.uid,
                             defaultStudentName = defaultName
                         )

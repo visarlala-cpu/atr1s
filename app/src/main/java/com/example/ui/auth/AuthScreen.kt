@@ -61,12 +61,15 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import androidx.compose.runtime.withFrameNanos
@@ -77,6 +80,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -116,7 +120,10 @@ fun attemptAutoSignIn(
 
     scope.launch {
         try {
-            val cred = credentialManager.getCredential(activity, request).credential
+            val response = withTimeoutOrNull(2500L) {
+                credentialManager.getCredential(activity, request)
+            }
+            val cred = response?.credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -168,11 +175,20 @@ fun onGoogleSignInClicked(
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
+        } catch (e: NoCredentialException) {
+            Log.w("Auth", "No Google account found on device", e)
+            onAuthError("Nuk u gjet asnjë llogari Google në pajisje. Shto një llogari Google te Settings ose kontrollo internetin.")
+        } catch (e: GetCredentialProviderConfigurationException) {
+            Log.e("Auth", "Credential provider missing or outdated Play Services", e)
+            onAuthError("Google Play Services nuk është i disponueshëm ose ka nevojë për përditësim.")
+        } catch (e: FirebaseNetworkException) {
+            Log.e("Auth", "Firebase network error during Google Sign-In", e)
+            onAuthError("Nuk ka lidhje interneti. Kontrollo rrjetin dhe provo përsëri.")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Hyrja me Google dështoi. Provo përsëri.")
+            onAuthError(e.localizedMessage ?: "Hyrja me Google dështoi. Kontrollo lidhjen dhe provo përsëri.")
         }
     }
 }

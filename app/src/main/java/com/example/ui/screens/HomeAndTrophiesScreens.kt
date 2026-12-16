@@ -1,10 +1,10 @@
 package com.example.ui.screens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,22 +17,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -44,24 +43,41 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.audio.SoundManager
 import com.example.data.CurriculumRepository
+import com.example.data.StudentExtrasState
 import com.example.data.StudentProfile
 import com.example.data.Subject
+import com.example.ui.components.AdventureWheelDialog
+import com.example.ui.components.FunModesHub
+import com.example.ui.components.MascotAndLevelCard
+import com.example.ui.components.bouncyPress
 
 @Composable
 fun HomeScreen(
     profile: StudentProfile,
-    onSubjectClick: (String) -> Unit
+    extras: StudentExtrasState,
+    soundManager: SoundManager,
+    onSubjectClick: (String) -> Unit,
+    onAdventureLessonClick: (subjectId: String, lessonId: String) -> Unit,
+    onOpenDuel: () -> Unit,
+    onOpenBlitz: () -> Unit,
+    onOpenFlashcards: () -> Unit,
+    onOpenMascotShop: () -> Unit,
+    onOpenSmartTutor: () -> Unit,
+    onOpenVideoStudio: () -> Unit,
+    onMascotCheer: () -> Unit
 ) {
     val completedSet = profile.completedLessonIds.toSet()
     val totalLessons = CurriculumRepository.totalLessonCount
-    val completedCount = completedSet.size
+    val completedCount = completedSet.count { !CurriculumRepository.isAssessmentId(it) }
     val overallProgress = if (totalLessons > 0) completedCount.toFloat() / totalLessons else 0f
+    val availableStars = (profile.totalStars - extras.spentStars).coerceAtLeast(0L)
+    var showAdventureWheel by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val columns = if (maxWidth >= 600.dp) 3 else 2
@@ -83,8 +99,40 @@ fun HomeScreen(
             }
 
             item {
+                MascotAndLevelCard(
+                    studentName = profile.studentName,
+                    avatarEmoji = profile.avatarEmoji,
+                    totalStars = profile.totalStars.toInt(),
+                    extras = extras,
+                    onOpenAdventureWheel = {
+                        soundManager.playTap()
+                        showAdventureWheel = true
+                    },
+                    onMascotTap = {
+                        soundManager.playStarPop()
+                        onMascotCheer()
+                    }
+                )
+            }
+
+            item {
+                FunModesHub(
+                    availableStars = availableStars,
+                    blitzHighScore = extras.blitzHighScore,
+                    onOpenDuel = onOpenDuel,
+                    onOpenBlitz = onOpenBlitz,
+                    onOpenFlashcards = onOpenFlashcards,
+                    onOpenMascotShop = onOpenMascotShop,
+                    onOpenSmartTutor = onOpenSmartTutor,
+                    onOpenVideoStudio = onOpenVideoStudio
+                )
+            }
+
+            item {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -127,6 +175,18 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (showAdventureWheel) {
+        AdventureWheelDialog(
+            completedLessonIds = completedSet,
+            soundManager = soundManager,
+            onDismiss = { showAdventureWheel = false },
+            onPlayLesson = { subjectId, lessonId ->
+                showAdventureWheel = false
+                onAdventureLessonClick(subjectId, lessonId)
+            }
+        )
     }
 }
 
@@ -182,7 +242,7 @@ private fun HeroWelcomeBanner(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Zgjidh një lëndë, lexo përmbledhjen dhe fito yje!",
+                            text = "Zgjidh një lëndë, luaj mini-lojëra dhe fito yje!",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.90f)
                         )
@@ -230,6 +290,7 @@ private fun SubjectCard(
 ) {
     val total = subject.totalLessons.coerceAtLeast(1)
     val progress = completedCount.toFloat() / total
+    val interactionSource = remember(subject.id) { MutableInteractionSource() }
 
     Card(
         shape = RoundedCornerShape(24.dp),
@@ -237,8 +298,13 @@ private fun SubjectCard(
         border = BorderStroke(1.dp, subject.color.copy(alpha = 0.22f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = modifier
+            .bouncyPress(interactionSource)
             .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
             .testTag("home_subject_card_${subject.id}")
     ) {
         Column(
@@ -272,7 +338,16 @@ private fun SubjectCard(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Image(
+                    painter = painterResource(id = subjectArtworkRes(subject.id)),
+                    contentDescription = subject.emri,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(62.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                )
                 Text(
                     text = subject.emri,
                     style = MaterialTheme.typography.titleMedium,
@@ -301,203 +376,8 @@ private fun SubjectCard(
     }
 }
 
-@Composable
-fun TrophiesScreen(
-    profile: StudentProfile,
-    subjectsTouched: Int,
-    onBack: () -> Unit
-) {
-    BackHandler(onBack = onBack)
-
-    val completedSet = profile.completedLessonIds.toSet()
-    val stars = profile.totalStars.toInt()
-    val completedCount = completedSet.size
-    val quizzes = profile.quizzesCompleted.toInt()
-    val games = profile.gamesCompleted.toInt()
-
-    val unlockedCount = CurriculumRepository.trophies.count {
-        it.isUnlocked(stars, completedCount, quizzes, games, subjectsTouched)
-    }
-
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item {
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text(text = "🏆", fontSize = 36.sp)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Medaljet dhe Arritjet",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Text(
-                            text = "$unlockedCount nga ${CurriculumRepository.trophies.size} medalje të fituara • $quizzes kuize • $games lojëra",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
-                        )
-                    }
-                }
-            }
-        }
-
-        items(CurriculumRepository.trophies) { trophy ->
-            val unlocked = trophy.isUnlocked(stars, completedCount, quizzes, games, subjectsTouched)
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (unlocked) {
-                        MaterialTheme.colorScheme.surface
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                    }
-                ),
-                border = if (unlocked) {
-                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f))
-                } else null,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (unlocked) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
-                        modifier = Modifier.size(54.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = trophy.emoji,
-                                fontSize = 26.sp,
-                                modifier = Modifier.alpha(if (unlocked) 1f else 0.45f)
-                            )
-                        }
-                    }
-
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = trophy.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            if (unlocked) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CheckCircle,
-                                    contentDescription = "E fituar",
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Lock,
-                                    contentDescription = "E bllokuar",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            text = trophy.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = if (unlocked) {
-                            MaterialTheme.colorScheme.tertiaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        }
-                    ) {
-                        Text(
-                            text = trophy.requirementLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (unlocked) {
-                                MaterialTheme.colorScheme.onTertiaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Progresi sipas Lëndëve",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-        }
-
-        items(CurriculumRepository.subjects) { subj ->
-            val done = subj.allLessons.count { it.id in completedSet }
-            val total = subj.totalLessons.coerceAtLeast(1)
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(text = subj.emoji, fontSize = 18.sp)
-                            Text(text = subj.emri, style = MaterialTheme.typography.titleMedium)
-                        }
-                        Text(
-                            text = "$done / $total",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = subj.color
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { (done.toFloat() / total).coerceIn(0f, 1f) },
-                        color = subj.color,
-                        trackColor = subj.color.copy(alpha = 0.14f),
-                        strokeCap = StrokeCap.Round,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape)
-                    )
-                }
-            }
-        }
-    }
+fun subjectArtworkRes(subjectId: String): Int = when (subjectId) {
+    "matematike", "dituri_natyre", "tik" -> R.drawable.img_stem_lab
+    "gjuhe_shqipe", "histori", "gjeografi", "edukate_shoqerore" -> R.drawable.img_albania_heritage
+    else -> R.drawable.img_creative_world
 }

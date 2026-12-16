@@ -77,7 +77,7 @@ fun MiniGamePlayScreen(
         LaunchedEffect(summary) {
             if (!rewardRecorded) {
                 rewardRecorded = true
-                soundManager.playCelebration()
+                soundManager.playVictoryFanfare(highScore = summary.second >= 15L)
                 onGameCompleted(summary.second)
             }
         }
@@ -184,6 +184,16 @@ fun MiniGamePlayScreen(
                         resultSummary = "I rendite hapat saktë!" to stars
                     }
                 )
+
+                MiniGameType.MEMORY_FLIP -> MemoryFlipGame(
+                    subject = subject,
+                    lesson = lesson,
+                    soundManager = soundManager,
+                    onFinished = { moves ->
+                        val stars = if (moves <= 5) 18L else 12L
+                        resultSummary = "I gjete të gjitha kartat me $moves lëvizje!" to stars
+                    }
+                )
             }
         }
     }
@@ -201,6 +211,7 @@ private fun SpeedQuizGame(
     var selected by remember { mutableStateOf<Int?>(null) }
     var secondsLeft by remember { mutableIntStateOf(15) }
     var correctCount by remember { mutableIntStateOf(0) }
+    var streak by remember { mutableIntStateOf(0) }
 
     if (questions.isEmpty()) return
     val current = questions[qIndex]
@@ -211,9 +222,13 @@ private fun SpeedQuizGame(
             while (secondsLeft > 0) {
                 delay(1000L)
                 secondsLeft--
+                if (secondsLeft in 1..4) {
+                    soundManager.playTimerTick()
+                }
             }
             if (selected == null) {
                 selected = -1
+                streak = 0
                 soundManager.playWrong()
             }
         }
@@ -297,8 +312,10 @@ private fun SpeedQuizGame(
                         selected = idx
                         if (isCorrect) {
                             correctCount++
-                            soundManager.playCorrect()
+                            streak++
+                            soundManager.playCorrect(streak)
                         } else {
+                            streak = 0
                             soundManager.playWrong()
                         }
                     }
@@ -362,6 +379,7 @@ private fun MatchPairsGame(
     var selectedRightOrig by remember { mutableStateOf<Int?>(null) }
     val matchedIndices = remember { mutableStateListOf<Int>() }
     var mistakes by remember { mutableIntStateOf(0) }
+    var pairStreak by remember { mutableIntStateOf(0) }
     var feedbackText by remember { mutableStateOf("Prek një koncept majtas dhe lidhe me shpjegimin djathtas.") }
 
     fun evaluateMatch(leftIdx: Int, rightOrigIdx: Int) {
@@ -369,13 +387,15 @@ private fun MatchPairsGame(
             matchedIndices.add(leftIdx)
             selectedLeft = null
             selectedRightOrig = null
-            soundManager.playCorrect()
+            pairStreak++
+            soundManager.playCorrect(pairStreak)
             feedbackText = "🎉 Saktë! U lidh çifti!"
             if (matchedIndices.size == pairs.size) {
                 onFinished(mistakes)
             }
         } else {
             mistakes++
+            pairStreak = 0
             selectedLeft = null
             selectedRightOrig = null
             soundManager.playWrong()
@@ -517,6 +537,7 @@ private fun TrueFalseGame(
     var idx by remember { mutableIntStateOf(0) }
     var answeredChoice by remember { mutableStateOf<Boolean?>(null) }
     var correctCount by remember { mutableIntStateOf(0) }
+    var tfStreak by remember { mutableIntStateOf(0) }
 
     if (items.isEmpty()) return
     val current = items[idx]
@@ -549,8 +570,10 @@ private fun TrueFalseGame(
                 answeredChoice = true
                 if (current.isTrue) {
                     correctCount++
-                    soundManager.playCorrect()
+                    tfStreak++
+                    soundManager.playCorrect(tfStreak)
                 } else {
+                    tfStreak = 0
                     soundManager.playWrong()
                 }
             },
@@ -572,8 +595,10 @@ private fun TrueFalseGame(
                 answeredChoice = false
                 if (!current.isTrue) {
                     correctCount++
-                    soundManager.playCorrect()
+                    tfStreak++
+                    soundManager.playCorrect(tfStreak)
                 } else {
+                    tfStreak = 0
                     soundManager.playWrong()
                 }
             },

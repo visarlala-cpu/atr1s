@@ -92,7 +92,30 @@ enum class MiniGameType(
     SPEED_QUIZ("speed_quiz", "Gjej Përgjigjen", "⚡", "Sfido veten me pyetje të shpejta"),
     MATCH_PAIRS("match_pairs", "Lidh Çiftet", "🔗", "Bashko konceptet që lidhen"),
     TRUE_FALSE("true_false", "E Vërtetë / E Gabuar", "✅", "Vendos shpejt nëse është e saktë"),
-    ORDER_STEPS("order_steps", "Rendit Hapat", "🧩", "Vendos hapat në radhën e duhur")
+    ORDER_STEPS("order_steps", "Rendit Hapat", "🧩", "Vendos hapat në radhën e duhur"),
+    MEMORY_FLIP("memory_flip", "Kartat e Kujtesës", "🃏", "Kthe dhe gjej çiftet binjake")
+}
+
+enum class AssessmentKind(val label: String, val emoji: String) {
+    CHAPTER_FINAL("Test Përfundimtar i Kapitullit", "📝"),
+    PERIOD_TEST("Test i Periudhës", "🎓")
+}
+
+data class SubjectAssessment(
+    val id: String,
+    val subjectId: String,
+    val periodNum: Int,
+    val chapterTitle: String?,
+    val kind: AssessmentKind,
+    val title: String,
+    val subtitle: String,
+    val questions: List<QuizQuestion>
+)
+
+enum class TrophyCategory(val label: String, val emoji: String) {
+    QUIZ("Kuize", "🎯"),
+    GAME("Mini-Lojëra", "🎮"),
+    MASTERY("Yje & Lëndë", "⭐")
 }
 
 data class Trophy(
@@ -101,5 +124,9 @@ data class Trophy(
     val emoji: String,
     val description: String,
     val requirementLabel: String,
+    val category: TrophyCategory,
+    val tierLabel: String,
+    val progressFraction: (totalStars: Int, completedLessonsCount: Int, quizzesCompleted: Int, gamesCompleted: Int, subjectsTouched: Int) -> Float,
+    val progressText: (totalStars: Int, completedLessonsCount: Int, quizzesCompleted: Int, gamesCompleted: Int, subjectsTouched: Int) -> String,
     val isUnlocked: (totalStars: Int, completedLessonsCount: Int, quizzesCompleted: Int, gamesCompleted: Int, subjectsTouched: Int) -> Boolean
 )

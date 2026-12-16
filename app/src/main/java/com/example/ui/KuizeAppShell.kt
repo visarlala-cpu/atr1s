@@ -1,6 +1,9 @@
 package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -51,11 +54,15 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -67,15 +74,25 @@ import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.CurriculumRepository
+import com.example.data.StudentExtrasState
 import com.example.data.StudentProfile
 import com.example.ui.auth.signOutUser
+import com.example.ui.components.BadgeUnlockedDialog
+import com.example.ui.components.FlyingStarsOverlay
 import com.example.ui.components.ProfileDialog
+import com.example.ui.screens.AssessmentPlayScreen
+import com.example.ui.screens.BlitzChallengeScreen
+import com.example.ui.screens.DuelScreen
+import com.example.ui.screens.FlashcardsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LessonDetailScreen
+import com.example.ui.screens.MascotShopScreen
 import com.example.ui.screens.MiniGamePlayScreen
 import com.example.ui.screens.QuizPlayScreen
+import com.example.ui.screens.SmartTutorScreen
 import com.example.ui.screens.SubjectDetailScreen
 import com.example.ui.screens.TrophiesScreen
+import com.example.ui.screens.VideoQuizStudioScreen
 import kotlinx.coroutines.delay
 
 @Composable
@@ -85,11 +102,13 @@ fun AuthenticatedKuizeShell(viewModel: KuizeViewModel) {
     val credentialManager = remember { CredentialManager.create(context) }
 
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
+    val extrasState by viewModel.extrasState.collectAsStateWithLifecycle()
     val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
     val showProfileDialog by viewModel.showProfileDialog.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+    val pendingUnlockedBadges by viewModel.pendingUnlockedBadges.collectAsStateWithLifecycle()
 
     LaunchedEffect(toastMessage) {
         if (toastMessage != null) {
@@ -138,7 +157,7 @@ fun AuthenticatedKuizeShell(viewModel: KuizeViewModel) {
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Button(onClick = { viewModel.navigateHome() }) {
+                    Button(onClick = { viewModel.retryConnection() }) {
                         Text("Provo përsëri")
                     }
                     OutlinedButton(
@@ -156,6 +175,7 @@ fun AuthenticatedKuizeShell(viewModel: KuizeViewModel) {
             val profile = state.data
             MainAdaptiveContent(
                 profile = profile,
+                extras = extrasState,
                 currentScreen = currentScreen,
                 searchQuery = searchQuery,
                 selectedPeriod = selectedPeriod,
@@ -175,6 +195,20 @@ fun AuthenticatedKuizeShell(viewModel: KuizeViewModel) {
                     }
                 )
             }
+
+            val nextBadge = pendingUnlockedBadges.firstOrNull()
+            if (nextBadge != null) {
+                BadgeUnlockedDialog(
+                    trophy = nextBadge,
+                    remainingCount = pendingUnlockedBadges.size,
+                    soundManager = viewModel.soundManager,
+                    onContinue = { viewModel.dismissNextUnlockedBadge() },
+                    onViewCollection = {
+                        viewModel.clearAllUnlockedBadges()
+                        viewModel.navigateTrophies()
+                    }
+                )
+            }
         }
     }
 }
@@ -183,6 +217,7 @@ fun AuthenticatedKuizeShell(viewModel: KuizeViewModel) {
 @Composable
 private fun MainAdaptiveContent(
     profile: StudentProfile,
+    extras: StudentExtrasState,
     currentScreen: AppScreen,
     searchQuery: String,
     selectedPeriod: Int?,
@@ -193,7 +228,7 @@ private fun MainAdaptiveContent(
         currentScreen is AppScreen.Trophies ||
         currentScreen is AppScreen.SubjectDetail
 
-    val (topTitle, topSubtitle) = remember(currentScreen, profile.studentName) {
+    val (topTitle, topSubtitle) = remember(currentScreen, profile.studentName, profile.totalStars) {
         when (currentScreen) {
             is AppScreen.Home -> "KuizeKlasa4" to "Klasa e 4-t • ${profile.studentName}"
             is AppScreen.Trophies -> "Medaljet" to "${profile.totalStars} ⭐ yje të fituara"
@@ -209,11 +244,23 @@ private fun MainAdaptiveContent(
                 val found = CurriculumRepository.findLesson(currentScreen.lessonId)
                 "Kuizi" to (found?.second?.titulli ?: "")
             }
+            is AppScreen.AssessmentPlay -> {
+                val found = CurriculumRepository.findAssessment(currentScreen.assessmentId)
+                (found?.second?.kind?.label ?: "Test Përfundimtar") to (found?.first?.emri ?: "")
+            }
+            is AppScreen.Duel -> "⚔️ Duel me Shokun" to "Sfido një shok në të njëjtin ekran"
+            is AppScreen.BlitzChallenge -> "⚡ 60 Sekonda Rrufe" to "Sa pyetje zgjidh para se koha të mbarojë?"
+            is AppScreen.Flashcards -> "🃏 Karta Kujtese 3D" to "Kthe kartat dhe mëso shpejt"
+            is AppScreen.MascotShop -> "🛍️ Dyqani i Maskotës" to "Personalizo mikun tënd të mësimit"
+            is AppScreen.SmartTutor -> "🤖 Ndihmësi i Zgjuar" to "Mësuesi yt me inteligjencë artificiale"
+            is AppScreen.VideoStudio -> "🎥 Studio Video + Kuiz" to "Mini-video të animuara dhe video MP4 me kontrolle"
             is AppScreen.MiniGamePlay -> {
                 currentScreen.gameType.title to currentScreen.gameType.subtitle
             }
         }
     }
+
+    var starBurstTrigger by remember { mutableIntStateOf(0) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
@@ -325,12 +372,39 @@ private fun MainAdaptiveContent(
                                     )
                                 }
 
+                                val animatedStars by animateIntAsState(
+                                    targetValue = profile.totalStars.toInt(),
+                                    label = "star_counter_anim"
+                                )
+                                var lastStars by remember { mutableIntStateOf(profile.totalStars.toInt()) }
+                                var isPulsing by remember { mutableStateOf(false) }
+                                LaunchedEffect(profile.totalStars) {
+                                    val now = profile.totalStars.toInt()
+                                    if (now > lastStars) {
+                                        starBurstTrigger += 1
+                                        viewModel.soundManager.playStarPop()
+                                        isPulsing = true
+                                        delay(240L)
+                                        isPulsing = false
+                                    }
+                                    lastStars = now
+                                }
+                                val badgeScale by animateFloatAsState(
+                                    targetValue = if (isPulsing) 1.18f else 1.0f,
+                                    animationSpec = spring(dampingRatio = 0.45f),
+                                    label = "star_scale"
+                                )
+
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.secondaryContainer,
                                     modifier = Modifier
                                         .padding(end = 10.dp)
                                         .heightIn(min = 36.dp)
+                                        .graphicsLayer {
+                                            scaleX = badgeScale
+                                            scaleY = badgeScale
+                                        }
                                         .testTag("star_counter_badge")
                                 ) {
                                     Row(
@@ -340,7 +414,7 @@ private fun MainAdaptiveContent(
                                     ) {
                                         Text(text = "⭐", fontSize = 14.sp)
                                         Text(
-                                            text = "${profile.totalStars}",
+                                            text = "$animatedStars",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                                             fontWeight = FontWeight.ExtraBold
@@ -393,12 +467,29 @@ private fun MainAdaptiveContent(
                     when (currentScreen) {
                         is AppScreen.Home -> HomeScreen(
                             profile = profile,
-                            onSubjectClick = { subjectId -> viewModel.openSubject(subjectId) }
+                            extras = extras,
+                            soundManager = viewModel.soundManager,
+                            onSubjectClick = { subjectId -> viewModel.openSubject(subjectId) },
+                            onAdventureLessonClick = { subjectId, lessonId ->
+                                viewModel.openLesson(subjectId, lessonId)
+                            },
+                            onOpenDuel = { viewModel.openDuel() },
+                            onOpenBlitz = { viewModel.openBlitz() },
+                            onOpenFlashcards = { viewModel.openFlashcards() },
+                            onOpenMascotShop = { viewModel.openMascotShop() },
+                            onOpenSmartTutor = { viewModel.openSmartTutor() },
+                            onOpenVideoStudio = { viewModel.openVideoStudio() },
+                            onMascotCheer = {
+                                viewModel.showToast("🌟 Vazhdo kështu, ${profile.studentName}! Çdo mësim të afron te medalja!")
+                            }
                         )
 
                         is AppScreen.Trophies -> TrophiesScreen(
                             profile = profile,
                             subjectsTouched = viewModel.subjectsTouchedCount(profile.completedLessonIds),
+                            soundManager = viewModel.soundManager,
+                            aiMediaRepository = viewModel.aiMediaRepository,
+                            onTrophyTap = { msg -> viewModel.showToast(msg) },
                             onBack = { viewModel.navigateBack() }
                         )
 
@@ -415,6 +506,9 @@ private fun MainAdaptiveContent(
                                     onLessonClick = { lessonId ->
                                         viewModel.openLesson(subject.id, lessonId)
                                     },
+                                    onAssessmentClick = { assessmentId ->
+                                        viewModel.openAssessment(subject.id, assessmentId)
+                                    },
                                     onBack = { viewModel.navigateBack() }
                                 )
                             } else {
@@ -430,6 +524,11 @@ private fun MainAdaptiveContent(
                                     subject = subject,
                                     lesson = lesson,
                                     isCompleted = lesson.id in completedSet,
+                                    soundManager = viewModel.soundManager,
+                                    aiMediaRepository = viewModel.aiMediaRepository,
+                                    onBonusStarsEarned = { stars ->
+                                        viewModel.recordVideoCheckpointStars(stars)
+                                    },
                                     onStartQuiz = { viewModel.openQuiz(subject.id, lesson.id) },
                                     onStartMiniGame = { gameType ->
                                         viewModel.openMiniGame(subject.id, lesson.id, gameType)
@@ -449,6 +548,7 @@ private fun MainAdaptiveContent(
                                     subject = subject,
                                     lesson = lesson,
                                     soundManager = viewModel.soundManager,
+                                    tutorRepository = viewModel.smartTutorRepository,
                                     onQuizCompleted = { starsEarned ->
                                         viewModel.recordQuizCompletion(lesson.id, starsEarned)
                                     },
@@ -459,6 +559,71 @@ private fun MainAdaptiveContent(
                                 EmptyFallbackScreen(onBack = { viewModel.navigateHome() })
                             }
                         }
+
+                        is AppScreen.AssessmentPlay -> {
+                            val found = CurriculumRepository.findAssessment(currentScreen.assessmentId)
+                            if (found != null) {
+                                val (subject, assessment) = found
+                                AssessmentPlayScreen(
+                                    subject = subject,
+                                    assessment = assessment,
+                                    soundManager = viewModel.soundManager,
+                                    tutorRepository = viewModel.smartTutorRepository,
+                                    onAssessmentCompleted = { starsEarned ->
+                                        viewModel.recordAssessmentCompletion(assessment.id, starsEarned)
+                                    },
+                                    onBack = { viewModel.navigateBack() },
+                                    onReturnToSubject = { viewModel.navigateBack() }
+                                )
+                            } else {
+                                EmptyFallbackScreen(onBack = { viewModel.navigateHome() })
+                            }
+                        }
+
+                        is AppScreen.Duel -> DuelScreen(
+                            defaultPlayerOneName = profile.studentName,
+                            soundManager = viewModel.soundManager,
+                            onDuelCompleted = { stars -> viewModel.recordDuelFinish(stars) },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.BlitzChallenge -> BlitzChallengeScreen(
+                            personalHighScore = extras.blitzHighScore,
+                            soundManager = viewModel.soundManager,
+                            onBlitzFinished = { score, stars -> viewModel.recordBlitzFinish(score, stars) },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.Flashcards -> FlashcardsScreen(
+                            soundManager = viewModel.soundManager,
+                            onDeckCompleted = { deckId, stars -> viewModel.recordFlashcardFinish(deckId, stars) },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.MascotShop -> MascotShopScreen(
+                            profile = profile,
+                            extras = extras,
+                            soundManager = viewModel.soundManager,
+                            onBuyOrEquip = { viewModel.buyOrEquipShopItem(it) },
+                            onUnequip = { viewModel.unequipShopItem(it) },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.SmartTutor -> SmartTutorScreen(
+                            studentName = profile.studentName,
+                            soundManager = viewModel.soundManager,
+                            tutorRepository = viewModel.smartTutorRepository,
+                            aiMediaRepository = viewModel.aiMediaRepository,
+                            onPracticeQuizCompleted = { stars -> viewModel.recordSmartTutorQuiz(stars) },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.VideoStudio -> VideoQuizStudioScreen(
+                            soundManager = viewModel.soundManager,
+                            aiMediaRepository = viewModel.aiMediaRepository,
+                            onCheckpointStarsEarned = { stars -> viewModel.recordVideoCheckpointStars(stars) },
+                            onBack = { viewModel.navigateBack() }
+                        )
 
                         is AppScreen.MiniGamePlay -> {
                             val found = CurriculumRepository.findLesson(currentScreen.lessonId)
@@ -490,6 +655,11 @@ private fun MainAdaptiveContent(
                 }
             }
         }
+
+        FlyingStarsOverlay(
+            burstTrigger = starBurstTrigger,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
