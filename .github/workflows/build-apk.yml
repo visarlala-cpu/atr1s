@@ -38,6 +38,16 @@ jobs:
             -dname "CN=Android Debug,O=Android,C=US" \
             -keyalg RSA -keysize 2048 -validity 10000
 
+      - name: Add CI Google Sign-In placeholder
+        run: |
+          mkdir -p app/src/main/res/values
+          cat > app/src/main/res/values/ci_google_signin.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="default_web_client_id" translatable="false">ci-placeholder.invalid</string>
+          </resources>
+          EOF
+
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
 
