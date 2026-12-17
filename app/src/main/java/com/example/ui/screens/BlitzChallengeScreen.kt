@@ -49,8 +49,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.SoundManager
+import com.example.audio.TextToSpeechHelper
+import com.example.audio.rememberTextToSpeechHelper
 import com.example.data.CurriculumRepository
 import com.example.data.QuizQuestion
+import com.example.ui.components.AutoReadToggleChip
+import com.example.ui.components.SpeakQuestionButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -60,11 +64,14 @@ private enum class BlitzPhase { READY, RUNNING, FINISHED }
 fun BlitzChallengeScreen(
     personalHighScore: Int,
     soundManager: SoundManager,
+    autoReadQuestions: Boolean = false,
+    onToggleAutoRead: (() -> Unit)? = null,
     onBlitzFinished: (score: Int, starsEarned: Long) -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
+    val tts = rememberTextToSpeechHelper()
     val scope = rememberCoroutineScope()
     var phase by rememberSaveable { mutableStateOf(BlitzPhase.READY) }
     var selectedSubjectId by rememberSaveable { mutableStateOf("all") }
@@ -211,6 +218,12 @@ fun BlitzChallengeScreen(
                 streak >= 3 -> 2
                 else -> 1
             }
+            val speechTag = "blitz_q_$qIndex"
+            LaunchedEffect(qIndex, autoReadQuestions, phase) {
+                if (autoReadQuestions && phase == BlitzPhase.RUNNING && selectedOption == null) {
+                    tts.speak(TextToSpeechHelper.prepareForSpeech(question.pyetja), tag = speechTag)
+                }
+            }
 
             Column(
                 modifier = Modifier
@@ -271,11 +284,40 @@ fun BlitzChallengeScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = question.pyetja,
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(18.dp)
-                    )
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (onToggleAutoRead != null) {
+                                AutoReadToggleChip(
+                                    enabled = autoReadQuestions,
+                                    onToggle = {
+                                        if (autoReadQuestions) tts.stop()
+                                        onToggleAutoRead()
+                                    },
+                                    testTagName = "blitz_auto_read_toggle"
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.width(1.dp))
+                            }
+                            SpeakQuestionButton(
+                                tts = tts,
+                                tag = speechTag,
+                                speechText = question.pyetja,
+                                soundManager = soundManager,
+                                testTagName = "blitz_tts_button"
+                            )
+                        }
+                        Text(
+                            text = question.pyetja,
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
                 }
 
                 question.alternativat.forEachIndexed { idx, opt ->
@@ -296,6 +338,7 @@ fun BlitzChallengeScreen(
                             .heightIn(min = 52.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .clickable(enabled = selectedOption == null) {
+                                tts.stop()
                                 selectedOption = idx
                                 if (isCorrect) {
                                     streak++

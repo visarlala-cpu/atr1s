@@ -59,6 +59,7 @@ fun MascotShopScreen(
     soundManager: SoundManager,
     onBuyOrEquip: (MascotShopItem) -> Unit,
     onUnequip: (MascotShopItem) -> Unit,
+    onOpenStickerShop: () -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -143,6 +144,22 @@ fun MascotShopScreen(
                         }
                     }
                 }
+            }
+        }
+
+        item {
+            OutlinedButton(
+                onClick = {
+                    soundManager.playTap()
+                    onOpenStickerShop()
+                },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("mascot_to_sticker_shop_button")
+            ) {
+                Text("🎟️ Shiko Albumin & Dyqanin e Stikerave (${extras.ownedStickerIds.size}/24)")
             }
         }
 

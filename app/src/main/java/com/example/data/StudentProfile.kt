@@ -21,3 +21,16 @@ data class StudentProfile(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+@Keep
+@IgnoreExtraProperties
+data class LeaderboardEntry(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val studentName: String = "Nxënës",
+    val avatarEmoji: String = "🚀",
+    val totalStars: Long = 0L,
+    val lessonsCount: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)

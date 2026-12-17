@@ -52,9 +52,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.SoundManager
+import com.example.audio.TextToSpeechHelper
+import com.example.audio.rememberTextToSpeechHelper
 import com.example.data.Lesson
 import com.example.data.MiniGameType
 import com.example.data.Subject
+import com.example.ui.components.AutoReadToggleChip
+import com.example.ui.components.SpeakQuestionButton
 import kotlinx.coroutines.delay
 
 @Composable
@@ -63,6 +67,8 @@ fun MiniGamePlayScreen(
     lesson: Lesson,
     gameType: MiniGameType,
     soundManager: SoundManager,
+    autoReadQuestions: Boolean = false,
+    onToggleAutoRead: (() -> Unit)? = null,
     onGameCompleted: (starsEarned: Long) -> Unit,
     onBack: () -> Unit,
     onReturnToLesson: () -> Unit
@@ -144,6 +150,8 @@ fun MiniGamePlayScreen(
                     subject = subject,
                     lesson = lesson,
                     soundManager = soundManager,
+                    autoReadQuestions = autoReadQuestions,
+                    onToggleAutoRead = onToggleAutoRead,
                     onFinished = { correct, total ->
                         val stars = (correct * 4L + if (correct >= total - 1) 4L else 0L).coerceAtLeast(3L)
                         resultSummary = "$correct nga $total pyetje të shpejta të sakta" to stars
@@ -169,6 +177,8 @@ fun MiniGamePlayScreen(
                     subject = subject,
                     lesson = lesson,
                     soundManager = soundManager,
+                    autoReadQuestions = autoReadQuestions,
+                    onToggleAutoRead = onToggleAutoRead,
                     onFinished = { correct, total ->
                         val stars = (correct * 5L).coerceAtLeast(4L)
                         resultSummary = "$correct nga $total pohime të sakta" to stars
@@ -204,8 +214,11 @@ private fun SpeedQuizGame(
     subject: Subject,
     lesson: Lesson,
     soundManager: SoundManager,
+    autoReadQuestions: Boolean = false,
+    onToggleAutoRead: (() -> Unit)? = null,
     onFinished: (correct: Int, total: Int) -> Unit
 ) {
+    val tts = rememberTextToSpeechHelper()
     val questions = remember(lesson.id) { lesson.kuizi.take(4) }
     var qIndex by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<Int?>(null) }
@@ -215,6 +228,12 @@ private fun SpeedQuizGame(
 
     if (questions.isEmpty()) return
     val current = questions[qIndex]
+    val speechTag = "speed_q_$qIndex"
+    LaunchedEffect(qIndex, autoReadQuestions) {
+        if (autoReadQuestions && selected == null) {
+            tts.speak(TextToSpeechHelper.prepareForSpeech(current.pyetja), tag = speechTag)
+        }
+    }
 
     LaunchedEffect(qIndex, selected) {
         if (selected == null) {
@@ -281,11 +300,42 @@ private fun SpeedQuizGame(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text(
-            text = current.pyetja,
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(18.dp)
-        )
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onToggleAutoRead != null) {
+                    AutoReadToggleChip(
+                        enabled = autoReadQuestions,
+                        accentColor = subject.color,
+                        onToggle = {
+                            if (autoReadQuestions) tts.stop()
+                            onToggleAutoRead()
+                        },
+                        testTagName = "speed_auto_read_toggle"
+                    )
+                } else {
+                    Spacer(modifier = Modifier.width(1.dp))
+                }
+                SpeakQuestionButton(
+                    tts = tts,
+                    tag = speechTag,
+                    speechText = current.pyetja,
+                    accentColor = subject.color,
+                    soundManager = soundManager,
+                    testTagName = "speed_tts_button"
+                )
+            }
+            Text(
+                text = current.pyetja,
+                style = MaterialTheme.typography.titleLarge
+            )
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -309,6 +359,7 @@ private fun SpeedQuizGame(
                     .heightIn(min = 52.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .clickable(enabled = !answered) {
+                        tts.stop()
                         selected = idx
                         if (isCorrect) {
                             correctCount++
@@ -531,8 +582,11 @@ private fun TrueFalseGame(
     subject: Subject,
     lesson: Lesson,
     soundManager: SoundManager,
+    autoReadQuestions: Boolean = false,
+    onToggleAutoRead: (() -> Unit)? = null,
     onFinished: (correct: Int, total: Int) -> Unit
 ) {
+    val tts = rememberTextToSpeechHelper()
     val items = lesson.gameData.trueFalseItems
     var idx by remember { mutableIntStateOf(0) }
     var answeredChoice by remember { mutableStateOf<Boolean?>(null) }
@@ -541,23 +595,62 @@ private fun TrueFalseGame(
 
     if (items.isEmpty()) return
     val current = items[idx]
+    val speechTag = "tf_q_$idx"
+    LaunchedEffect(idx, autoReadQuestions) {
+        if (autoReadQuestions && answeredChoice == null) {
+            tts.speak(TextToSpeechHelper.prepareForSpeech(current.text), tag = speechTag)
+        }
+    }
 
-    Text(
-        text = "Pohimi ${idx + 1} / ${items.size}",
-        style = MaterialTheme.typography.titleSmall,
-        color = subject.color
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Pohimi ${idx + 1} / ${items.size}",
+            style = MaterialTheme.typography.titleSmall,
+            color = subject.color
+        )
+        if (onToggleAutoRead != null) {
+            AutoReadToggleChip(
+                enabled = autoReadQuestions,
+                accentColor = subject.color,
+                onToggle = {
+                    if (autoReadQuestions) tts.stop()
+                    onToggleAutoRead()
+                },
+                testTagName = "tf_auto_read_toggle"
+            )
+        }
+    }
 
     Card(
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text(
-            text = current.text,
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(20.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = current.text,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f)
+            )
+            SpeakQuestionButton(
+                tts = tts,
+                tag = speechTag,
+                speechText = current.text,
+                accentColor = subject.color,
+                soundManager = soundManager,
+                testTagName = "tf_tts_button"
+            )
+        }
     }
 
     Row(
@@ -567,6 +660,7 @@ private fun TrueFalseGame(
         val isAnswered = answeredChoice != null
         Button(
             onClick = {
+                tts.stop()
                 answeredChoice = true
                 if (current.isTrue) {
                     correctCount++
@@ -592,6 +686,7 @@ private fun TrueFalseGame(
 
         Button(
             onClick = {
+                tts.stop()
                 answeredChoice = false
                 if (!current.isTrue) {
                     correctCount++

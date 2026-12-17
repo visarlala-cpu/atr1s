@@ -53,12 +53,25 @@ function buildValidProfile(uid, now = new Date(Date.now() - 2000)) {
   };
 }
 
+function buildValidLeaderboard(uid, stars = 35, now = new Date(Date.now() - 2000)) {
+  return {
+    userId: uid,
+    studentName: "Atris",
+    avatarEmoji: "🚀",
+    totalStars: stars,
+    lessonsCount: 3,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 test("Unauthenticated user cannot read or write student profiles", async () => {
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
   await assertFails(
     unauthDb.collection("users").doc(ALICE_UID).set(buildValidProfile(ALICE_UID))
   );
+  await assertFails(unauthDb.collection("leaderboard").where("totalStars", ">=", 0).get());
 });
 
 test("Authenticated owner can create, read, update settings, advance progress, and reset progress", async () => {
@@ -143,5 +156,43 @@ test("Cross-user access, ghost fields, immutable createdAt/userId, and invalid t
     bobDb.collection("users").doc(BOB_UID).set(
       buildValidProfile(BOB_UID, new Date(Date.now() + 60000))
     )
+  );
+});
+
+test("Leaderboard allows own writes and filtered class queries while blocking cross-user writes and unfiltered scraping", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = new Date(Date.now() - 10000);
+
+  await assertSucceeds(
+    aliceDb.collection("leaderboard").doc(ALICE_UID).set(buildValidLeaderboard(ALICE_UID, 55, created))
+  );
+  await assertSucceeds(
+    bobDb.collection("leaderboard").doc(BOB_UID).set(buildValidLeaderboard(BOB_UID, 40, created))
+  );
+
+  // Partial update on own leaderboard entry
+  await assertSucceeds(
+    aliceDb.collection("leaderboard").doc(ALICE_UID).update({
+      totalStars: 70,
+      lessonsCount: 5,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Signed-in user can query leaderboard with rule-aligned filter
+  await assertSucceeds(
+    bobDb.collection("leaderboard").where("totalStars", ">=", 0).orderBy("totalStars", "desc").limit(30).get()
+  );
+
+  // Unfiltered leaderboard query is denied
+  await assertFails(bobDb.collection("leaderboard").get());
+
+  // Bob cannot overwrite Alice's leaderboard score
+  await assertFails(
+    bobDb.collection("leaderboard").doc(ALICE_UID).update({
+      totalStars: 0,
+      updatedAt: new Date(Date.now() - 1000),
+    })
   );
 });

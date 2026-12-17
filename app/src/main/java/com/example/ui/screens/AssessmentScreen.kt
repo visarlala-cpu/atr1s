@@ -12,6 +12,9 @@ fun AssessmentPlayScreen(
     assessment: SubjectAssessment,
     soundManager: SoundManager,
     tutorRepository: SmartTutorRepository? = null,
+    autoReadQuestions: Boolean = false,
+    onToggleAutoRead: (() -> Unit)? = null,
+    onAnswerEvaluated: (questionIndex: Int, isCorrect: Boolean) -> Unit = { _, _ -> },
     onAssessmentCompleted: (starsEarned: Long) -> Unit,
     onBack: () -> Unit,
     onReturnToSubject: () -> Unit
@@ -25,6 +28,9 @@ fun AssessmentPlayScreen(
         bonusStarsAmount = 10L,
         soundManager = soundManager,
         tutorRepository = tutorRepository,
+        autoReadQuestions = autoReadQuestions,
+        onToggleAutoRead = onToggleAutoRead,
+        onAnswerEvaluated = onAnswerEvaluated,
         onCompleted = onAssessmentCompleted,
         onBack = onBack,
         onFinish = onReturnToSubject

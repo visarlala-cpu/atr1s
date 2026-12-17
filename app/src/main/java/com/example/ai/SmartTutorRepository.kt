@@ -27,6 +27,13 @@ data class TutorChatMessage(
     val text: String
 )
 
+data class InteractiveStoryQuest(
+    val title: String,
+    val storyText: String,
+    val moralLesson: String,
+    val questions: List<QuizQuestion>
+)
+
 class SmartTutorRepository {
 
     private val tutorSystemInstruction = content {
@@ -96,6 +103,51 @@ class SmartTutorRepository {
 
     private val fallbackQuizModel by lazy {
         createQuizJsonModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
+    }
+
+    private val interactiveStorySchema = Schema.obj(
+        properties = mapOf(
+            "title" to Schema.string(description = "Titulli tërheqës i përrallës në shqip"),
+            "storyText" to Schema.string(description = "Përrallë edukative prej 2-3 paragrafësh të shkurtër në shqip për fëmijë 9-10 vjeç"),
+            "moralLesson" to Schema.string(description = "Mesazhi ose njohuria kryesore në 1 fjali"),
+            "questions" to Schema.array(
+                description = "2 pyetje të kuptimit rreth përrallës",
+                items = Schema.obj(
+                    properties = mapOf(
+                        "pyetja" to Schema.string(),
+                        "alternativat" to Schema.array(items = Schema.string()),
+                        "indeksSakte" to Schema.integer(),
+                        "shpjegimi" to Schema.string()
+                    )
+                )
+            )
+        )
+    )
+
+    private val primaryStoryModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-4-hydrogen",
+            systemInstruction = tutorSystemInstruction,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = interactiveStorySchema
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
+            }
+        )
+    }
+
+    private val fallbackStoryModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-3.5-flash-lite",
+            systemInstruction = tutorSystemInstruction,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = interactiveStorySchema
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.MINIMAL }
+            }
+        )
     }
 
     private fun isTransientAiFailure(e: Exception): Boolean {
@@ -248,6 +300,91 @@ class SmartTutorRepository {
             throw IllegalStateException("Ushtrimet e gjeneruara nuk ishin të vlefshme. Provo përsëri.")
         }
         return title to parsed
+    }
+
+    suspend fun generateMistakeBasedPractice(
+        mistakeSamples: List<Pair<String, String>>
+    ): Pair<String, List<QuizQuestion>> {
+        val summary = mistakeSamples.take(4).joinToString("; ") { (subj, q) ->
+            "[$subj] $q"
+        }.ifBlank { "Matematikë dhe Gjuhë Shqipe Klasa 4" }
+        val prompt = "Nxënësi i klasës së 4-t gaboi këto pyetje: $summary. " +
+            "Gjenero ekzaktësisht 3 pyetje TË REJA të ngjashme për t'u ushtruar mbi këto koncepte (pa kopjuar të njëjtat numra/fjalë), " +
+            "me nga 4 alternativa, indeksSakte 0..3 dhe shpjegim inkurajues në shqip."
+
+        val jsonString = runWithFallback(primaryQuizModel, fallbackQuizModel) { model ->
+            val buffer = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) buffer.append(delta)
+            }
+            buffer.toString()
+        }
+        if (jsonString.isBlank()) {
+            throw IllegalStateException("Nuk u gjeneruan ushtrimet e reja.")
+        }
+
+        val root = JSONObject(jsonString)
+        val title = root.optString("topicTitle", "Ushtrime AI mbi Gabimet")
+        val arr = root.getJSONArray("questions")
+        val parsed = (0 until arr.length()).mapNotNull { i ->
+            val item = arr.getJSONObject(i)
+            val pyetja = item.optString("pyetja").trim()
+            val altArr = item.optJSONArray("alternativat") ?: return@mapNotNull null
+            val alternativat = (0 until altArr.length()).map { altArr.getString(it) }
+            if (pyetja.isEmpty() || alternativat.size < 2) return@mapNotNull null
+            val idx = item.optInt("indeksSakte", 0).coerceIn(0, alternativat.lastIndex)
+            val shpjegimi = item.optString("shpjegimi", "Bravo!").trim()
+            QuizQuestion(pyetja, alternativat, idx, shpjegimi)
+        }
+        if (parsed.isEmpty()) {
+            throw IllegalStateException("Ushtrimet nuk u lexuan dot. Provo përsëri.")
+        }
+        return title to parsed
+    }
+
+    suspend fun generateInteractiveStory(
+        subjectName: String,
+        heroOrTheme: String
+    ): InteractiveStoryQuest {
+        val cleanTheme = heroOrTheme.trim().ifBlank { "Një aventurë në klasën e 4-t" }
+        val prompt = "Krijo një përrallë të shkurtër edukative dhe argëtuese në gjuhën shqipe për nxënës të klasës së 4-t " +
+            "që lidhet me lëndën \"$subjectName\" dhe temën/personazhin: \"$cleanTheme\". " +
+            "Shto ekzaktësisht 2 pyetje të kuptimit me 4 alternativa secila."
+
+        val jsonString = runWithFallback(primaryStoryModel, fallbackStoryModel) { model ->
+            val buffer = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) buffer.append(delta)
+            }
+            buffer.toString()
+        }
+        if (jsonString.isBlank()) {
+            throw IllegalStateException("Nuk u gjenerua përralla.")
+        }
+        val root = JSONObject(jsonString)
+        val title = root.optString("title", "Aventura e Diturisë")
+        val storyText = root.optString("storyText").trim()
+        val moral = root.optString("moralLesson", "Dituria është thesari më i bukur!")
+        val arr = root.optJSONArray("questions")
+        val parsedQuestions = if (arr != null) {
+            (0 until arr.length()).mapNotNull { i ->
+                val item = arr.getJSONObject(i)
+                val pyetja = item.optString("pyetja").trim()
+                val altArr = item.optJSONArray("alternativat") ?: return@mapNotNull null
+                val alts = (0 until altArr.length()).map { altArr.getString(it) }
+                if (pyetja.isEmpty() || alts.size < 2) return@mapNotNull null
+                val idx = item.optInt("indeksSakte", 0).coerceIn(0, alts.lastIndex)
+                val shpj = item.optString("shpjegimi", "Të lumtë!").trim()
+                QuizQuestion(pyetja, alts, idx, shpj)
+            }
+        } else emptyList()
+
+        if (storyText.isEmpty() || parsedQuestions.isEmpty()) {
+            throw IllegalStateException("Përralla nuk ishte e plotë. Provo përsëri.")
+        }
+        return InteractiveStoryQuest(title, storyText, moral, parsedQuestions)
     }
 
     private companion object {

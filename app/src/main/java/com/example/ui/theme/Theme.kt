@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.data.AppThemeStyle
 
 private val DarkColorScheme = darkColorScheme(
     primary = IndigoPrimaryDark,
@@ -38,7 +39,7 @@ private val DarkColorScheme = darkColorScheme(
     outline = OutlineDark
 )
 
-private val LightColorScheme = lightColorScheme(
+private val SkyColorScheme = lightColorScheme(
     primary = IndigoPrimary,
     onPrimary = Color.White,
     primaryContainer = IndigoPrimaryContainer,
@@ -64,6 +65,58 @@ private val LightColorScheme = lightColorScheme(
     outline = OutlineLight
 )
 
+private val ForestColorScheme = lightColorScheme(
+    primary = Color(0xFF059669),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD1FAE5),
+    onPrimaryContainer = Color(0xFF064E3B),
+    secondary = Color(0xFFD97706),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFEF3C7),
+    onSecondaryContainer = Color(0xFF78350F),
+    tertiary = Color(0xFF0284C7),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFE0F2FE),
+    onTertiaryContainer = Color(0xFF0C4A6E),
+    error = CoralError,
+    onError = Color.White,
+    errorContainer = CoralErrorContainer,
+    onErrorContainer = Color(0xFF881337),
+    background = Color(0xFFF2FBF7),
+    onBackground = Color(0xFF062E24),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF062E24),
+    surfaceVariant = Color(0xFFE6F4EE),
+    onSurfaceVariant = Color(0xFF335C50),
+    outline = Color(0xFFC6E6D8)
+)
+
+private val SunsetColorScheme = lightColorScheme(
+    primary = Color(0xFFEA580C),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFEDD5),
+    onPrimaryContainer = Color(0xFF7C2D12),
+    secondary = Color(0xFFDB2777),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFCE7F3),
+    onSecondaryContainer = Color(0xFF831843),
+    tertiary = Color(0xFF7C3AED),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFEDE9FE),
+    onTertiaryContainer = Color(0xFF4C1D95),
+    error = CoralError,
+    onError = Color.White,
+    errorContainer = CoralErrorContainer,
+    onErrorContainer = Color(0xFF881337),
+    background = Color(0xFFFFF8F3),
+    onBackground = Color(0xFF2D160B),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF2D160B),
+    surfaceVariant = Color(0xFFFEECE2),
+    onSurfaceVariant = Color(0xFF6B4232),
+    outline = Color(0xFFF5D0BE)
+)
+
 val KuizeShapes = Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(20.dp),
@@ -73,17 +126,21 @@ val KuizeShapes = Shapes(
 
 @Composable
 fun KuizeKlasa4Theme(
+    themeStyle: AppThemeStyle = AppThemeStyle.SKY,
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val useDark = themeStyle.isDark
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+        themeStyle == AppThemeStyle.NIGHT -> DarkColorScheme
+        themeStyle == AppThemeStyle.FOREST -> ForestColorScheme
+        themeStyle == AppThemeStyle.SUNSET -> SunsetColorScheme
+        else -> SkyColorScheme
     }
 
     MaterialTheme(

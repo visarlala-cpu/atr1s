@@ -70,9 +70,12 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.example.ai.AiMediaRepository
 import com.example.audio.SoundManager
+import com.example.audio.TextToSpeechHelper
+import com.example.audio.rememberTextToSpeechHelper
 import com.example.data.CurriculumRepository
 import com.example.data.QuizQuestion
 import com.example.ui.components.LessonStoryPlayerDialog
+import com.example.ui.components.SpeakQuestionButton
 import kotlinx.coroutines.delay
 
 @OptIn(UnstableApi::class)
@@ -86,6 +89,7 @@ fun VideoQuizStudioScreen(
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    val tts = rememberTextToSpeechHelper()
     var selectedSubjectId by rememberSaveable { mutableStateOf("matematike") }
     var checkpointIntervalSec by rememberSaveable { mutableIntStateOf(20) }
     var videoUriString by rememberSaveable { mutableStateOf<String?>(null) }
@@ -435,12 +439,27 @@ fun VideoQuizStudioScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "⏸️ Ndalesë Kuizi • ${selectedSubject.emri}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "⏸️ Ndalesë Kuizi • ${selectedSubject.emri}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SpeakQuestionButton(
+                            tts = tts,
+                            tag = "video_cp",
+                            speechText = TextToSpeechHelper.buildQuestionSpeechText(cp.pyetja, cp.alternativat),
+                            accentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            soundManager = soundManager,
+                            testTagName = "video_cp_tts_button"
+                        )
+                    }
                     Text(
                         text = cp.pyetja,
                         style = MaterialTheme.typography.titleMedium,
@@ -452,6 +471,7 @@ fun VideoQuizStudioScreen(
                         OutlinedButton(
                             onClick = {
                                 if (checkpointAnswered) return@OutlinedButton
+                                tts.stop()
                                 checkpointChoice = idx
                                 checkpointAnswered = true
                                 checkpointsPassed += 1
@@ -483,6 +503,7 @@ fun VideoQuizStudioScreen(
                         )
                         Button(
                             onClick = {
+                                tts.stop()
                                 activeCheckpoint = null
                                 exoPlayer.play()
                             },

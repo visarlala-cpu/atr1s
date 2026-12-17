@@ -60,6 +60,52 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Non-PII public scoreboard entry for Grade 4 class leaderboard rankings.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID matching the document ID."
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Display name (1 to 30 characters)."
+        },
+        "avatarEmoji": {
+          "type": "string",
+          "description": "Selected avatar emoji (1 to 16 characters)."
+        },
+        "totalStars": {
+          "type": "integer",
+          "description": "Total earned stars (0 to 100000)."
+        },
+        "lessonsCount": {
+          "type": "integer",
+          "description": "Count of completed curriculum lessons (0 to 400)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when leaderboard entry was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last leaderboard sync (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "studentName",
+        "avatarEmoji",
+        "totalStars",
+        "lessonsCount",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -68,6 +114,12 @@
         "$ref": "#/entities/StudentProfile"
       },
       "description": "Per-user Grade 4 student profile and learning progress."
+    },
+    "/leaderboard/{userId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Publicly readable (signed-in) non-PII class leaderboard entries."
     }
   }
 }

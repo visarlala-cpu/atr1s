@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,6 +65,7 @@ import com.example.audio.SoundManager
 import com.example.data.CurriculumRepository
 import com.example.data.Lesson
 import com.example.data.MascotShopCatalog
+import com.example.data.StickerCatalog
 import com.example.data.StudentExtrasState
 import com.example.data.Subject
 import kotlinx.coroutines.delay
@@ -85,7 +87,11 @@ fun computeStudentLevel(totalStars: Int): StudentLevelInfo {
         Triple(3, "Eksplorues i Dijeve", "🧭" to 65),
         Triple(4, "Yll i Klasës së 4-t", "🌟" to 120),
         Triple(5, "Mjeshtër i Kuizeve", "🚀" to 200),
-        Triple(6, "Kampion i Madh", "👑" to 320)
+        Triple(6, "Kampion i Madh", "👑" to 320),
+        Triple(7, "Gjeni i Shkollës", "🔮" to 480),
+        Triple(8, "Udhëtar i Galaktikës", "🌌" to 680),
+        Triple(9, "Legjendë e Dijes", "🏆" to 950),
+        Triple(10, "Mjeshtër Suprem", "👑" to 1300)
     )
     var currentIdx = 0
     for (i in tiers.indices) {
@@ -94,9 +100,9 @@ fun computeStudentLevel(totalStars: Int): StudentLevelInfo {
     val current = tiers[currentIdx]
     val next = tiers.getOrNull(currentIdx + 1)
     val start = current.third.second
-    val end = next?.third?.second ?: (start + 100)
+    val end = next?.third?.second ?: (start + 300)
     val progress = if (next == null) {
-        1f
+        ((totalStars - start).toFloat() / 300f).coerceIn(0f, 1f)
     } else {
         ((totalStars - start).toFloat() / (end - start).coerceAtLeast(1)).coerceIn(0f, 1f)
     }
@@ -139,6 +145,8 @@ fun MascotAndLevelCard(
     totalStars: Int,
     extras: StudentExtrasState = StudentExtrasState(),
     onOpenAdventureWheel: () -> Unit,
+    onOpenPetGarden: () -> Unit = {},
+    onOpenStickerShop: () -> Unit = {},
     onMascotTap: () -> Unit
 ) {
     val levelInfo = remember(totalStars) { computeStudentLevel(totalStars) }
@@ -147,6 +155,7 @@ fun MascotAndLevelCard(
     val equippedGlasses = MascotShopCatalog.findById(extras.equippedGlassesId)
     val equippedCompanion = MascotShopCatalog.findById(extras.equippedCompanionId)
     val equippedBg = MascotShopCatalog.findById(extras.equippedBackgroundId)
+    val favoriteSticker = StickerCatalog.findById(extras.favoriteStickerId)
 
     val infiniteTransition = rememberInfiniteTransition(label = "mascot_float")
     val floatOffset by infiniteTransition.animateFloat(
@@ -198,10 +207,49 @@ fun MascotAndLevelCard(
                             text = "${levelInfo.emoji} Niveli ${levelInfo.level}: ${levelInfo.title}",
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.weight(1f)
                         )
-                        if (equippedCompanion != null) {
-                            Text(text = equippedCompanion.emoji, fontSize = 20.sp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (favoriteSticker != null) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(0xFFFEF3C7),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(CircleShape)
+                                        .clickable(onClick = onOpenStickerShop)
+                                        .testTag("mascot_card_sticker_chip")
+                                ) {
+                                    Text(
+                                        text = "${favoriteSticker.emoji} ${extras.ownedStickerIds.size}/24",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFB45309),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFDCFCE7),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onOpenPetGarden)
+                                    .testTag("mascot_card_pet_chip")
+                            ) {
+                                Text(
+                                    text = "${equippedCompanion?.emoji ?: "🦊"} ${extras.petName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF15803D),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
                     LinearProgressIndicator(

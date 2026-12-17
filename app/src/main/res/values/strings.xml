@@ -1,7 +1,10 @@
 <resources>
     <string name="app_name">KuizeKlasa4</string>
     <string name="subtitle_grade_4">Klasa e 4-t • Pegi</string>
-    <string name="nav_subjects">Lëndët</string>
+    <string name="nav_subjects">Mëso</string>
+    <string name="nav_arena">Lojëra</string>
+    <string name="nav_explore">Zbulo</string>
+    <string name="nav_backpack">Çanta</string>
     <string name="nav_trophies">Medaljet</string>
     <string name="nav_profile">Profili</string>
     <string name="sign_in_google">Hyr me Google</string>
@@ -12,4 +15,9 @@
     <string name="back_button_desc">Kthehu prapa</string>
     <string name="sound_toggle_desc">Ndrysho zërin</string>
     <string name="avatar_button_desc">Ndrysho profilin e nxënësit</string>
+    <string name="tts_listen_question_desc">Dëgjo pyetjen me zë</string>
+    <string name="tts_listen_explanation_desc">Dëgjo shpjegimin me zë</string>
+    <string name="auto_read_toggle_desc">Ndrysho leximin automatik të pyetjeve</string>
+    <string name="auto_read_on">Auto: Po</string>
+    <string name="auto_read_off">Auto: Jo</string>
 </resources>

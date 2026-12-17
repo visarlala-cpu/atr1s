@@ -7,6 +7,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
@@ -76,6 +77,28 @@ class StudentProgressRepository(
                 val safeName = defaultName.trim().ifBlank { "Atris" }.take(30)
                 val payload = buildInitialProfilePayload(uid, safeName)
                 docRef.set(payload).await()
+                syncLeaderboardEntry(
+                    uid = uid,
+                    studentName = safeName,
+                    avatarEmoji = "🚀",
+                    totalStars = 0L,
+                    lessonsCount = 0L
+                )
+            } else {
+                val profile = snap.toObject(
+                    StudentProfile::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+                if (profile != null) {
+                    val lessonsCount = profile.completedLessonIds.count { !CurriculumRepository.isAssessmentId(it) }.toLong()
+                    syncLeaderboardEntry(
+                        uid = uid,
+                        studentName = profile.studentName,
+                        avatarEmoji = profile.avatarEmoji,
+                        totalStars = profile.totalStars,
+                        lessonsCount = lessonsCount
+                    )
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -83,6 +106,84 @@ class StudentProgressRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
+        }
+    }
+
+    fun observeLeaderboard(): Flow<List<LeaderboardEntry>> = flow {
+        val uid = requireUserId()
+        val path = "leaderboard"
+        emitAll(
+            db.collection("leaderboard")
+                .whereGreaterThanOrEqualTo("totalStars", 0L)
+                .orderBy("totalStars", Query.Direction.DESCENDING)
+                .limit(30)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.documents.mapNotNull { doc ->
+                        doc.toObject(
+                            LeaderboardEntry::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )
+                    }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    private suspend fun syncLeaderboardEntry(
+        uid: String,
+        studentName: String,
+        avatarEmoji: String,
+        totalStars: Long,
+        lessonsCount: Long
+    ) {
+        val path = "leaderboard/$uid"
+        try {
+            val safeName = studentName.trim().ifBlank { "Nxënës" }.take(30)
+            val safeAvatar = avatarEmoji.trim().ifBlank { "🚀" }.take(16)
+            val safeStars = totalStars.coerceIn(0L, 100_000L)
+            val safeLessons = lessonsCount.coerceIn(0L, 400L)
+            val lbRef = db.collection("leaderboard").document(uid)
+            val updates = mapOf(
+                "studentName" to safeName,
+                "avatarEmoji" to safeAvatar,
+                "totalStars" to safeStars,
+                "lessonsCount" to safeLessons,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            try {
+                lbRef.update(updates).await()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (isNotFoundError(e)) {
+                    val createPayload = mapOf(
+                        "userId" to uid,
+                        "studentName" to safeName,
+                        "avatarEmoji" to safeAvatar,
+                        "totalStars" to safeStars,
+                        "lessonsCount" to safeLessons,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    lbRef.set(createPayload).await()
+                } else {
+                    throw e
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
         }
     }
 
@@ -136,6 +237,19 @@ class StudentProgressRepository(
                     throw e
                 }
             }
+            val latest = runCatching {
+                docRef.get().await().toObject(
+                    StudentProfile::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            }.getOrNull()
+            syncLeaderboardEntry(
+                uid = uid,
+                studentName = safeName,
+                avatarEmoji = safeAvatar,
+                totalStars = latest?.totalStars ?: 0L,
+                lessonsCount = latest?.completedLessonIds?.count { !CurriculumRepository.isAssessmentId(it) }?.toLong() ?: 0L
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -163,7 +277,7 @@ class StudentProgressRepository(
                 "gamesCompleted" to FieldValue.increment(if (isGame) 1L else 0L),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (lessonId.isNotBlank()) {
+            if (lessonId.isNotBlank() && !lessonId.startsWith("test_")) {
                 updates["completedLessonIds"] = FieldValue.arrayUnion(lessonId)
             }
             val docRef = db.collection("users").document(uid)
@@ -177,6 +291,21 @@ class StudentProgressRepository(
                 } else {
                     throw e
                 }
+            }
+            val latest = runCatching {
+                docRef.get().await().toObject(
+                    StudentProfile::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            }.getOrNull()
+            if (latest != null) {
+                syncLeaderboardEntry(
+                    uid = uid,
+                    studentName = latest.studentName,
+                    avatarEmoji = latest.avatarEmoji,
+                    totalStars = latest.totalStars,
+                    lessonsCount = latest.completedLessonIds.count { !CurriculumRepository.isAssessmentId(it) }.toLong()
+                )
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -210,6 +339,19 @@ class StudentProgressRepository(
                     throw e
                 }
             }
+            val latest = runCatching {
+                docRef.get().await().toObject(
+                    StudentProfile::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            }.getOrNull()
+            syncLeaderboardEntry(
+                uid = uid,
+                studentName = latest?.studentName ?: "Atris",
+                avatarEmoji = latest?.avatarEmoji ?: "🚀",
+                totalStars = 0L,
+                lessonsCount = 0L
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

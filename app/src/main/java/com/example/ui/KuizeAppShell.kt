@@ -1,13 +1,16 @@
 package com.example.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,9 +33,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Backpack
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.AppThemeStyle
 import com.example.data.CurriculumRepository
 import com.example.data.StudentExtrasState
 import com.example.data.StudentProfile
@@ -80,19 +87,46 @@ import com.example.ui.auth.signOutUser
 import com.example.ui.components.BadgeUnlockedDialog
 import com.example.ui.components.FlyingStarsOverlay
 import com.example.ui.components.ProfileDialog
+import com.example.ui.screens.AlbaniaQuestMapScreen
+import com.example.ui.screens.ArenaHubScreen
+import com.example.ui.screens.ArtDrawingScreen
 import com.example.ui.screens.AssessmentPlayScreen
 import com.example.ui.screens.BlitzChallengeScreen
+import com.example.ui.screens.CertificatesScreen
+import com.example.ui.screens.CodingBlocksScreen
+import com.example.ui.screens.CreationGalleryScreen
+import com.example.ui.screens.DictationAndVoiceScreen
 import com.example.ui.screens.DuelScreen
+import com.example.ui.screens.EcoCityScreen
+import com.example.ui.screens.ExploreHubScreen
 import com.example.ui.screens.FlashcardsScreen
+import com.example.ui.screens.FractionGeoScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.IllustratedDictionaryScreen
+import com.example.ui.screens.LeaderboardScreen
 import com.example.ui.screens.LessonDetailScreen
 import com.example.ui.screens.MascotShopScreen
+import com.example.ui.screens.MathRocketScreen
+import com.example.ui.screens.MathShopCashierScreen
 import com.example.ui.screens.MiniGamePlayScreen
+import com.example.ui.screens.MistakeReviewScreen
+import com.example.ui.screens.MusicPianoScreen
+import com.example.ui.screens.ParentDashboardScreen
+import com.example.ui.screens.PetGardenScreen
+import com.example.ui.screens.PlanetariumScreen
 import com.example.ui.screens.QuizPlayScreen
+import com.example.ui.screens.ScienceLabScreen
 import com.example.ui.screens.SmartTutorScreen
+import com.example.ui.screens.StickerShopScreen
+import com.example.ui.screens.StoryTheaterScreen
+import com.example.ui.screens.StudentBackpackScreen
 import com.example.ui.screens.SubjectDetailScreen
+import com.example.ui.screens.TimeMachineScreen
+import com.example.ui.screens.TreasureIslandScreen
 import com.example.ui.screens.TrophiesScreen
 import com.example.ui.screens.VideoQuizStudioScreen
+import com.example.ui.screens.WordGameScreen
+import com.example.ui.theme.KuizeKlasa4Theme
 import kotlinx.coroutines.delay
 
 @Composable
@@ -117,97 +151,103 @@ fun AuthenticatedKuizeShell(viewModel: KuizeViewModel) {
         }
     }
 
-    when (val state = profileState) {
-        is UiState.Loading -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+    val activeTheme = AppThemeStyle.fromId(extrasState.appThemeId)
+    KuizeKlasa4Theme(themeStyle = activeTheme) {
+        when (val state = profileState) {
+            is UiState.Loading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing),
+                    contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator()
-                    Text(
-                        text = "Po ngarkohen mësimet dhe yjet...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator()
+                        Text(
+                            text = "Po ngarkohen mësimet dhe yjet...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
-        }
 
-        is UiState.Error -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            is UiState.Error -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(text = "⚠️", fontSize = 40.sp)
-                    Text(
-                        text = state.message,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Button(onClick = { viewModel.retryConnection() }) {
-                        Text("Provo përsëri")
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(text = "⚠️", fontSize = 40.sp)
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Button(onClick = { viewModel.retryConnection() }) {
+                            Text("Provo përsëri")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                signOutUser(credentialManager = credentialManager, scope = scope)
+                            }
+                        ) {
+                            Text(stringResource(R.string.sign_out_label))
+                        }
                     }
-                    OutlinedButton(
-                        onClick = {
+                }
+            }
+
+            is UiState.Success -> {
+                val profile = state.data
+                MainAdaptiveContent(
+                    profile = profile,
+                    extras = extrasState,
+                    currentScreen = currentScreen,
+                    searchQuery = searchQuery,
+                    selectedPeriod = selectedPeriod,
+                    toastMessage = toastMessage,
+                    viewModel = viewModel
+                )
+
+                if (showProfileDialog) {
+                    ProfileDialog(
+                        profile = profile,
+                        currentTheme = activeTheme,
+                        onSelectTheme = { style -> viewModel.setAppTheme(style) },
+                        onDismiss = { viewModel.closeProfileDialog() },
+                        onSave = { name, avatar -> viewModel.saveProfile(name, avatar) },
+                        onOpenParentDashboard = { viewModel.openParentDashboard() },
+                        onResetProgress = { viewModel.resetProgress() },
+                        onSignOut = {
+                            viewModel.closeProfileDialog()
                             signOutUser(credentialManager = credentialManager, scope = scope)
                         }
-                    ) {
-                        Text(stringResource(R.string.sign_out_label))
-                    }
+                    )
                 }
-            }
-        }
 
-        is UiState.Success -> {
-            val profile = state.data
-            MainAdaptiveContent(
-                profile = profile,
-                extras = extrasState,
-                currentScreen = currentScreen,
-                searchQuery = searchQuery,
-                selectedPeriod = selectedPeriod,
-                toastMessage = toastMessage,
-                viewModel = viewModel
-            )
-
-            if (showProfileDialog) {
-                ProfileDialog(
-                    profile = profile,
-                    onDismiss = { viewModel.closeProfileDialog() },
-                    onSave = { name, avatar -> viewModel.saveProfile(name, avatar) },
-                    onResetProgress = { viewModel.resetProgress() },
-                    onSignOut = {
-                        viewModel.closeProfileDialog()
-                        signOutUser(credentialManager = credentialManager, scope = scope)
-                    }
-                )
-            }
-
-            val nextBadge = pendingUnlockedBadges.firstOrNull()
-            if (nextBadge != null) {
-                BadgeUnlockedDialog(
-                    trophy = nextBadge,
-                    remainingCount = pendingUnlockedBadges.size,
-                    soundManager = viewModel.soundManager,
-                    onContinue = { viewModel.dismissNextUnlockedBadge() },
-                    onViewCollection = {
-                        viewModel.clearAllUnlockedBadges()
-                        viewModel.navigateTrophies()
-                    }
-                )
+                val nextBadge = pendingUnlockedBadges.firstOrNull()
+                if (nextBadge != null) {
+                    BadgeUnlockedDialog(
+                        trophy = nextBadge,
+                        remainingCount = pendingUnlockedBadges.size,
+                        soundManager = viewModel.soundManager,
+                        onContinue = { viewModel.dismissNextUnlockedBadge() },
+                        onViewCollection = {
+                            viewModel.clearAllUnlockedBadges()
+                            viewModel.navigateTrophies()
+                        }
+                    )
+                }
             }
         }
     }
@@ -224,13 +264,21 @@ private fun MainAdaptiveContent(
     toastMessage: String?,
     viewModel: KuizeViewModel
 ) {
-    val showNavigationChrome = currentScreen is AppScreen.Home ||
+    val isRootTab = currentScreen is AppScreen.Home ||
+        currentScreen is AppScreen.ArenaHub ||
+        currentScreen is AppScreen.ExploreHub ||
+        currentScreen is AppScreen.Backpack
+
+    val showNavigationChrome = isRootTab ||
         currentScreen is AppScreen.Trophies ||
         currentScreen is AppScreen.SubjectDetail
 
     val (topTitle, topSubtitle) = remember(currentScreen, profile.studentName, profile.totalStars) {
         when (currentScreen) {
             is AppScreen.Home -> "KuizeKlasa4" to "Klasa e 4-t • ${profile.studentName}"
+            is AppScreen.ArenaHub -> "🎮 Arena e Lojërave" to "Sfida shpejtësie & lojëra lëndore"
+            is AppScreen.ExploreHub -> "🔬 Zbulo & Krijo" to "Laboratorë, botë shkencore & studio"
+            is AppScreen.Backpack -> "🎒 Çanta Ime" to "Krijimet, stikerat & medaljet e ${profile.studentName}"
             is AppScreen.Trophies -> "Medaljet" to "${profile.totalStars} ⭐ yje të fituara"
             is AppScreen.SubjectDetail -> {
                 val subj = CurriculumRepository.findSubject(currentScreen.subjectId)
@@ -254,6 +302,29 @@ private fun MainAdaptiveContent(
             is AppScreen.MascotShop -> "🛍️ Dyqani i Maskotës" to "Personalizo mikun tënd të mësimit"
             is AppScreen.SmartTutor -> "🤖 Ndihmësi i Zgjuar" to "Mësuesi yt me inteligjencë artificiale"
             is AppScreen.VideoStudio -> "🎥 Studio Video + Kuiz" to "Mini-video të animuara dhe video MP4 me kontrolle"
+            is AppScreen.AlbaniaMap -> "🗺️ Harta e Shqipërisë" to "Udhëto nga Shkodra në Butrint dhe hap thesare"
+            is AppScreen.ScienceLab -> "🧪 Laboratori Virtual" to "Eksperimento me fizikë dhe biologji"
+            is AppScreen.PetGarden -> "🐾 Kopshti i Kafshëve" to "Ushqe, luaj dhe rrit mikun tënd"
+            is AppScreen.Leaderboard -> "🏆 Renditja e Klasës" to "Kampionët e Klasës së 4-t në kohë reale"
+            is AppScreen.MusicPiano -> "🎹 Piano & Ritmi" to "Luaj notat dhe mëso melodi"
+            is AppScreen.ArtDrawing -> "🎨 Studio e Vizatimit" to "Ngjyros dhe krijo kryevepra"
+            is AppScreen.MathRocket -> "🚀 Raketa e Matematikës" to "Zgjidh ushtrime dhe ngjitu në hapësirë"
+            is AppScreen.StickerShop -> "🎟️ Albumi & Dyqani i Stikerave" to "Mblidh stikerë me yjet e kuizeve"
+            is AppScreen.WordGame -> "🔤 Gara e Fjalëve" to "Formo fjalë dhe qëllo misterin me yje"
+            is AppScreen.TimeMachine -> "⏳ Makina e Kohës" to "Udhëto nëpër 5 epoka historike"
+            is AppScreen.Planetarium -> "🌌 Planetariumi" to "Eksploro Sistemi Diellor në orbitë"
+            is AppScreen.EcoCity -> "🌿 Qyteti Ekologjik" to "Ndërto qytetin e gjelbër dhe pastro ajrin"
+            is AppScreen.FractionGeo -> "⚖️ Thyesat & Gjeometria" to "Barazo peshoren dhe zgjidh figura"
+            is AppScreen.TreasureIsland -> "🧭 Ishulli i Thesarit" to "Lundro me busull dhe koordinata (X, Y)"
+            is AppScreen.StoryTheater -> "🎭 Teatri i Përrallave" to "Krijo skena të animuara dhe dëgjo me zë"
+            is AppScreen.MistakeReview -> "🔄 Përsërit Gabimet" to "Ushtro pyetjet e vështira dhe fito +3 ⭐"
+            is AppScreen.CreationGallery -> "🖼️ Galeria e Krijimeve" to "Pikturat dhe përrallat e tua të ruajtura"
+            is AppScreen.ParentDashboard -> "👨‍👩‍👧 Këndi i Prindit" to "Raporti i progresit dhe objektivi ditor"
+            is AppScreen.Certificates -> "🎓 Certifikatat Zyrtare" to "Diplomat dhe arritjet e ${profile.studentName}"
+            is AppScreen.DictationVoice -> "🎙️ Diktim & Shqiptim" to "Dëgjo, shkruaj dhe fol me mikrofon"
+            is AppScreen.CodingBlocks -> "🧩 Mini-Lab i Kodimit" to "Programo robotin hap pas hapi (TIK)"
+            is AppScreen.MathShop -> "🛒 Dyqani me Kusur" to "Llogarit shumat dhe kthe kusurin në Lekë"
+            is AppScreen.IllustratedDictionary -> "📖 Fjalori i Ilustruar" to "Fjalë e terma kyç të 9 lëndëve"
             is AppScreen.MiniGamePlay -> {
                 currentScreen.gameType.title to currentScreen.gameType.subtitle
             }
@@ -280,11 +351,25 @@ private fun MainAdaptiveContent(
                         modifier = Modifier.testTag("nav_home_rail")
                     )
                     NavigationRailItem(
-                        selected = currentScreen is AppScreen.Trophies,
-                        onClick = { viewModel.navigateTrophies() },
-                        icon = { Icon(Icons.Rounded.EmojiEvents, contentDescription = stringResource(R.string.nav_trophies)) },
-                        label = { Text(stringResource(R.string.nav_trophies)) },
-                        modifier = Modifier.testTag("nav_trophies_rail")
+                        selected = currentScreen is AppScreen.ArenaHub,
+                        onClick = { viewModel.navigateArenaHub() },
+                        icon = { Icon(Icons.Rounded.SportsEsports, contentDescription = stringResource(R.string.nav_arena)) },
+                        label = { Text(stringResource(R.string.nav_arena)) },
+                        modifier = Modifier.testTag("nav_arena_rail")
+                    )
+                    NavigationRailItem(
+                        selected = currentScreen is AppScreen.ExploreHub,
+                        onClick = { viewModel.navigateExploreHub() },
+                        icon = { Icon(Icons.Rounded.Explore, contentDescription = stringResource(R.string.nav_explore)) },
+                        label = { Text(stringResource(R.string.nav_explore)) },
+                        modifier = Modifier.testTag("nav_explore_rail")
+                    )
+                    NavigationRailItem(
+                        selected = currentScreen is AppScreen.Backpack || currentScreen is AppScreen.Trophies,
+                        onClick = { viewModel.navigateBackpack() },
+                        icon = { Icon(Icons.Rounded.Backpack, contentDescription = stringResource(R.string.nav_backpack)) },
+                        label = { Text(stringResource(R.string.nav_backpack)) },
+                        modifier = Modifier.testTag("nav_backpack_rail")
                     )
                     NavigationRailItem(
                         selected = false,
@@ -306,7 +391,7 @@ private fun MainAdaptiveContent(
                                 containerColor = MaterialTheme.colorScheme.surface
                             ),
                             navigationIcon = {
-                                if (currentScreen !is AppScreen.Home) {
+                                if (!isRootTab) {
                                     IconButton(
                                         onClick = { viewModel.navigateBack() },
                                         modifier = Modifier.testTag("top_back_button")
@@ -437,18 +522,25 @@ private fun MainAdaptiveContent(
                                 modifier = Modifier.testTag("nav_home_bar")
                             )
                             NavigationBarItem(
-                                selected = currentScreen is AppScreen.Trophies,
-                                onClick = { viewModel.navigateTrophies() },
-                                icon = { Icon(Icons.Rounded.EmojiEvents, contentDescription = stringResource(R.string.nav_trophies)) },
-                                label = { Text(stringResource(R.string.nav_trophies)) },
-                                modifier = Modifier.testTag("nav_trophies_bar")
+                                selected = currentScreen is AppScreen.ArenaHub,
+                                onClick = { viewModel.navigateArenaHub() },
+                                icon = { Icon(Icons.Rounded.SportsEsports, contentDescription = stringResource(R.string.nav_arena)) },
+                                label = { Text(stringResource(R.string.nav_arena)) },
+                                modifier = Modifier.testTag("nav_arena_bar")
                             )
                             NavigationBarItem(
-                                selected = false,
-                                onClick = { viewModel.openProfileDialog() },
-                                icon = { Icon(Icons.Rounded.Person, contentDescription = stringResource(R.string.nav_profile)) },
-                                label = { Text(stringResource(R.string.nav_profile)) },
-                                modifier = Modifier.testTag("nav_profile_bar")
+                                selected = currentScreen is AppScreen.ExploreHub,
+                                onClick = { viewModel.navigateExploreHub() },
+                                icon = { Icon(Icons.Rounded.Explore, contentDescription = stringResource(R.string.nav_explore)) },
+                                label = { Text(stringResource(R.string.nav_explore)) },
+                                modifier = Modifier.testTag("nav_explore_bar")
+                            )
+                            NavigationBarItem(
+                                selected = currentScreen is AppScreen.Backpack || currentScreen is AppScreen.Trophies,
+                                onClick = { viewModel.navigateBackpack() },
+                                icon = { Icon(Icons.Rounded.Backpack, contentDescription = stringResource(R.string.nav_backpack)) },
+                                label = { Text(stringResource(R.string.nav_backpack)) },
+                                modifier = Modifier.testTag("nav_backpack_bar")
                             )
                         }
                     }
@@ -464,24 +556,55 @@ private fun MainAdaptiveContent(
                         profile.completedLessonIds.toSet()
                     }
 
-                    when (currentScreen) {
+                    AnimatedContent(
+                        targetState = currentScreen,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(200)) togetherWith fadeOut(animationSpec = tween(150))
+                        },
+                        label = "kuize_screen_transition"
+                    ) { screen ->
+                    when (screen) {
                         is AppScreen.Home -> HomeScreen(
                             profile = profile,
                             extras = extras,
+                            todayDate = viewModel.currentTodayDate(),
                             soundManager = viewModel.soundManager,
                             onSubjectClick = { subjectId -> viewModel.openSubject(subjectId) },
                             onAdventureLessonClick = { subjectId, lessonId ->
                                 viewModel.openLesson(subjectId, lessonId)
                             },
-                            onOpenDuel = { viewModel.openDuel() },
-                            onOpenBlitz = { viewModel.openBlitz() },
-                            onOpenFlashcards = { viewModel.openFlashcards() },
-                            onOpenMascotShop = { viewModel.openMascotShop() },
-                            onOpenSmartTutor = { viewModel.openSmartTutor() },
-                            onOpenVideoStudio = { viewModel.openVideoStudio() },
+                            onOpenScreen = { nextScreen -> viewModel.openScreen(nextScreen) },
+                            onClaimDailyChest = { viewModel.claimDailyQuestChest() },
+                            onClaimWeeklyChallenge = { viewModel.claimWeeklyChallenge() },
                             onMascotCheer = {
                                 viewModel.showToast("🌟 Vazhdo kështu, ${profile.studentName}! Çdo mësim të afron te medalja!")
                             }
+                        )
+
+                        is AppScreen.ArenaHub -> ArenaHubScreen(
+                            profile = profile,
+                            extras = extras,
+                            soundManager = viewModel.soundManager,
+                            onOpenScreen = { nextScreen -> viewModel.openScreen(nextScreen) },
+                            onBack = { viewModel.navigateHome() }
+                        )
+
+                        is AppScreen.ExploreHub -> ExploreHubScreen(
+                            profile = profile,
+                            extras = extras,
+                            soundManager = viewModel.soundManager,
+                            onOpenScreen = { nextScreen -> viewModel.openScreen(nextScreen) },
+                            onBack = { viewModel.navigateHome() }
+                        )
+
+                        is AppScreen.Backpack -> StudentBackpackScreen(
+                            profile = profile,
+                            extras = extras,
+                            subjectsTouched = viewModel.subjectsTouchedCount(profile.completedLessonIds),
+                            soundManager = viewModel.soundManager,
+                            onSelectTheme = { style -> viewModel.setAppTheme(style) },
+                            onOpenScreen = { nextScreen -> viewModel.openScreen(nextScreen) },
+                            onBack = { viewModel.navigateHome() }
                         )
 
                         is AppScreen.Trophies -> TrophiesScreen(
@@ -494,7 +617,7 @@ private fun MainAdaptiveContent(
                         )
 
                         is AppScreen.SubjectDetail -> {
-                            val subject = CurriculumRepository.findSubject(currentScreen.subjectId)
+                            val subject = CurriculumRepository.findSubject(screen.subjectId)
                             if (subject != null) {
                                 SubjectDetailScreen(
                                     subject = subject,
@@ -509,6 +632,7 @@ private fun MainAdaptiveContent(
                                     onAssessmentClick = { assessmentId ->
                                         viewModel.openAssessment(subject.id, assessmentId)
                                     },
+                                    onOpenScreen = { nextScreen -> viewModel.openScreen(nextScreen) },
                                     onBack = { viewModel.navigateBack() }
                                 )
                             } else {
@@ -517,7 +641,7 @@ private fun MainAdaptiveContent(
                         }
 
                         is AppScreen.LessonDetail -> {
-                            val found = CurriculumRepository.findLesson(currentScreen.lessonId)
+                            val found = CurriculumRepository.findLesson(screen.lessonId)
                             if (found != null) {
                                 val (subject, lesson) = found
                                 LessonDetailScreen(
@@ -541,7 +665,7 @@ private fun MainAdaptiveContent(
                         }
 
                         is AppScreen.QuizPlay -> {
-                            val found = CurriculumRepository.findLesson(currentScreen.lessonId)
+                            val found = CurriculumRepository.findLesson(screen.lessonId)
                             if (found != null) {
                                 val (subject, lesson) = found
                                 QuizPlayScreen(
@@ -549,6 +673,11 @@ private fun MainAdaptiveContent(
                                     lesson = lesson,
                                     soundManager = viewModel.soundManager,
                                     tutorRepository = viewModel.smartTutorRepository,
+                                    autoReadQuestions = extras.autoReadQuestions,
+                                    onToggleAutoRead = { viewModel.toggleAutoReadQuestions() },
+                                    onAnswerEvaluated = { qIdx, isCorrect ->
+                                        viewModel.recordQuizAnswer("quiz", lesson.id, qIdx, isCorrect)
+                                    },
                                     onQuizCompleted = { starsEarned ->
                                         viewModel.recordQuizCompletion(lesson.id, starsEarned)
                                     },
@@ -561,7 +690,7 @@ private fun MainAdaptiveContent(
                         }
 
                         is AppScreen.AssessmentPlay -> {
-                            val found = CurriculumRepository.findAssessment(currentScreen.assessmentId)
+                            val found = CurriculumRepository.findAssessment(screen.assessmentId)
                             if (found != null) {
                                 val (subject, assessment) = found
                                 AssessmentPlayScreen(
@@ -569,6 +698,11 @@ private fun MainAdaptiveContent(
                                     assessment = assessment,
                                     soundManager = viewModel.soundManager,
                                     tutorRepository = viewModel.smartTutorRepository,
+                                    autoReadQuestions = extras.autoReadQuestions,
+                                    onToggleAutoRead = { viewModel.toggleAutoReadQuestions() },
+                                    onAnswerEvaluated = { qIdx, isCorrect ->
+                                        viewModel.recordQuizAnswer("assess", assessment.id, qIdx, isCorrect)
+                                    },
                                     onAssessmentCompleted = { starsEarned ->
                                         viewModel.recordAssessmentCompletion(assessment.id, starsEarned)
                                     },
@@ -583,6 +717,8 @@ private fun MainAdaptiveContent(
                         is AppScreen.Duel -> DuelScreen(
                             defaultPlayerOneName = profile.studentName,
                             soundManager = viewModel.soundManager,
+                            autoReadQuestions = extras.autoReadQuestions,
+                            onToggleAutoRead = { viewModel.toggleAutoReadQuestions() },
                             onDuelCompleted = { stars -> viewModel.recordDuelFinish(stars) },
                             onBack = { viewModel.navigateBack() }
                         )
@@ -590,6 +726,8 @@ private fun MainAdaptiveContent(
                         is AppScreen.BlitzChallenge -> BlitzChallengeScreen(
                             personalHighScore = extras.blitzHighScore,
                             soundManager = viewModel.soundManager,
+                            autoReadQuestions = extras.autoReadQuestions,
+                            onToggleAutoRead = { viewModel.toggleAutoReadQuestions() },
                             onBlitzFinished = { score, stars -> viewModel.recordBlitzFinish(score, stars) },
                             onBack = { viewModel.navigateBack() }
                         )
@@ -606,17 +744,25 @@ private fun MainAdaptiveContent(
                             soundManager = viewModel.soundManager,
                             onBuyOrEquip = { viewModel.buyOrEquipShopItem(it) },
                             onUnequip = { viewModel.unequipShopItem(it) },
+                            onOpenStickerShop = { viewModel.openStickerShop() },
                             onBack = { viewModel.navigateBack() }
                         )
 
-                        is AppScreen.SmartTutor -> SmartTutorScreen(
-                            studentName = profile.studentName,
-                            soundManager = viewModel.soundManager,
-                            tutorRepository = viewModel.smartTutorRepository,
-                            aiMediaRepository = viewModel.aiMediaRepository,
-                            onPracticeQuizCompleted = { stars -> viewModel.recordSmartTutorQuiz(stars) },
-                            onBack = { viewModel.navigateBack() }
-                        )
+                        is AppScreen.SmartTutor -> {
+                            val mistakeSamples = remember(extras.mistakeQuestionKeys) {
+                                viewModel.resolveMistakeSamples(extras.mistakeQuestionKeys)
+                            }
+                            SmartTutorScreen(
+                                studentName = profile.studentName,
+                                soundManager = viewModel.soundManager,
+                                tutorRepository = viewModel.smartTutorRepository,
+                                aiMediaRepository = viewModel.aiMediaRepository,
+                                mistakeSamples = mistakeSamples,
+                                onPracticeQuizCompleted = { stars -> viewModel.recordSmartTutorQuiz(stars) },
+                                onStoryQuestCompleted = { stars -> viewModel.recordAiStoryQuestStars(stars) },
+                                onBack = { viewModel.navigateBack() }
+                            )
+                        }
 
                         is AppScreen.VideoStudio -> VideoQuizStudioScreen(
                             soundManager = viewModel.soundManager,
@@ -625,15 +771,232 @@ private fun MainAdaptiveContent(
                             onBack = { viewModel.navigateBack() }
                         )
 
+                        is AppScreen.AlbaniaMap -> AlbaniaQuestMapScreen(
+                            profile = profile,
+                            extras = extras,
+                            soundManager = viewModel.soundManager,
+                            onClaimTreasure = { stop -> viewModel.claimMapTreasure(stop) },
+                            onOpenRecommendedLesson = { subjectId, lessonId ->
+                                viewModel.openLesson(subjectId, lessonId)
+                            },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.ScienceLab -> ScienceLabScreen(
+                            extras = extras,
+                            soundManager = viewModel.soundManager,
+                            onExperimentSolved = { expId, stars ->
+                                viewModel.recordScienceLabDiscovery(expId, stars)
+                            },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.PetGarden -> PetGardenScreen(
+                            profile = profile,
+                            extras = extras,
+                            soundManager = viewModel.soundManager,
+                            onPetAction = { action -> viewModel.interactWithPet(action) },
+                            onRenamePet = { newName -> viewModel.renamePet(newName) },
+                            onSelectCompanion = { item -> viewModel.selectCompanionFromGarden(item) },
+                            onOpenShop = { viewModel.openMascotShop() },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.Leaderboard -> {
+                            val lbState by viewModel.leaderboardState.collectAsStateWithLifecycle()
+                            LeaderboardScreen(
+                                currentProfile = profile,
+                                leaderboardState = lbState,
+                                onOpenDuel = { viewModel.openDuel() },
+                                onOpenSubject = { subjectId -> viewModel.openSubject(subjectId) },
+                                onRetry = { viewModel.retryLeaderboard() },
+                                onBack = { viewModel.navigateBack() }
+                            )
+                        }
+
+                        is AppScreen.MusicPiano -> MusicPianoScreen(
+                            soundManager = viewModel.soundManager,
+                            onMelodyCompleted = { melodyId, stars ->
+                                viewModel.recordPianoMelody(melodyId, stars)
+                            },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.ArtDrawing -> ArtDrawingScreen(
+                            soundManager = viewModel.soundManager,
+                            onArtworkCompleted = { templateId, stars ->
+                                viewModel.recordArtworkDone(templateId, stars)
+                            },
+                            onSaveArtwork = { artwork -> viewModel.saveArtwork(artwork) },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.MathRocket -> MathRocketScreen(
+                            soundManager = viewModel.soundManager,
+                            autoReadQuestions = extras.autoReadQuestions,
+                            onToggleAutoRead = { viewModel.toggleAutoReadQuestions() },
+                            onMissionFinished = { stars ->
+                                viewModel.recordMathRocketFinish(stars)
+                            },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.StickerShop -> {
+                            val revealedSticker by viewModel.revealedMysterySticker.collectAsStateWithLifecycle()
+                            StickerShopScreen(
+                                profile = profile,
+                                extras = extras,
+                                soundManager = viewModel.soundManager,
+                                revealedMysterySticker = revealedSticker,
+                                onBuySticker = { viewModel.buySticker(it) },
+                                onOpenMysteryPack = { viewModel.openMysteryStickerPack() },
+                                onDismissMysteryReveal = { viewModel.dismissMysterySticker() },
+                                onToggleFavoriteSticker = { viewModel.toggleFavoriteSticker(it) },
+                                onOpenMascotShop = { viewModel.openMascotShop() },
+                                onBack = { viewModel.navigateBack() }
+                            )
+                        }
+
+                        is AppScreen.WordGame -> WordGameScreen(
+                            bestScore = extras.wordGameBestScore,
+                            soundManager = viewModel.soundManager,
+                            onWordRoundFinished = { score, stars ->
+                                viewModel.recordWordGameFinish(score, stars)
+                            },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.TimeMachine -> TimeMachineScreen(
+                            extras = extras,
+                            soundManager = viewModel.soundManager,
+                            onClaimEra = { era -> viewModel.claimTimeEra(era) },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.Planetarium -> PlanetariumScreen(
+                            extras = extras,
+                            soundManager = viewModel.soundManager,
+                            onPlanetQuizSolved = { planet -> viewModel.recordPlanetQuizSolved(planet) },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.EcoCity -> EcoCityScreen(
+                            extras = extras,
+                            soundManager = viewModel.soundManager,
+                            onPlaceStructure = { slot, structureId ->
+                                viewModel.placeEcoStructure(slot, structureId)
+                            },
+                            onSolveEcoQuiz = { challenge -> viewModel.solveEcoQuiz(challenge) },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.FractionGeo -> FractionGeoScreen(
+                            bestScore = extras.fractionGeoBestScore,
+                            soundManager = viewModel.soundManager,
+                            onChallengeSolved = { score, stars ->
+                                viewModel.recordFractionGeoSolved(score, stars)
+                            },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.TreasureIsland -> TreasureIslandScreen(
+                            extras = extras,
+                            soundManager = viewModel.soundManager,
+                            onClaimIsland = { quest -> viewModel.claimTreasureIsland(quest) },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.StoryTheater -> {
+                            val editingScene by viewModel.editingTheaterScene.collectAsStateWithLifecycle()
+                            StoryTheaterScreen(
+                                extras = extras,
+                                soundManager = viewModel.soundManager,
+                                initialScene = editingScene,
+                                onSaveScene = { scene -> viewModel.saveTheaterScene(scene) },
+                                onPlayCreatedStory = { viewModel.recordStoryTheaterPlay() },
+                                onBack = { viewModel.navigateBack() }
+                            )
+                        }
+
+                        is AppScreen.MistakeReview -> MistakeReviewScreen(
+                            mistakeKeys = extras.mistakeQuestionKeys,
+                            soundManager = viewModel.soundManager,
+                            tutorRepository = viewModel.smartTutorRepository,
+                            onMistakeSolved = { key, stars ->
+                                viewModel.solveMistakeQuestion(key, stars)
+                            },
+                            onAiPracticeCompleted = { stars ->
+                                viewModel.recordAiMistakePracticeStars(stars)
+                            },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.CreationGallery -> CreationGalleryScreen(
+                            extras = extras,
+                            soundManager = viewModel.soundManager,
+                            onDeleteArtwork = { viewModel.deleteArtwork(it) },
+                            onDeleteTheaterScene = { viewModel.deleteTheaterScene(it) },
+                            onOpenArtStudio = { viewModel.openArtDrawing() },
+                            onOpenStoryTheater = { scene -> viewModel.openStoryTheater(scene) },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.ParentDashboard -> ParentDashboardScreen(
+                            profile = profile,
+                            extras = extras,
+                            soundManager = viewModel.soundManager,
+                            onSetDailyGoal = { goal -> viewModel.setDailyLessonGoal(goal) },
+                            onToggleAutoRead = { viewModel.toggleAutoReadQuestions() },
+                            onOpenCertificates = { viewModel.openCertificates() },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.Certificates -> CertificatesScreen(
+                            profile = profile,
+                            subjectsTouched = viewModel.subjectsTouchedCount(profile.completedLessonIds),
+                            soundManager = viewModel.soundManager,
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.DictationVoice -> DictationAndVoiceScreen(
+                            solvedCount = extras.dictationSolvedCount,
+                            soundManager = viewModel.soundManager,
+                            onExerciseSolved = { stars -> viewModel.recordDictationSolved(stars) },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.CodingBlocks -> CodingBlocksScreen(
+                            clearedLevelIds = extras.clearedCodingLevels,
+                            soundManager = viewModel.soundManager,
+                            onLevelCleared = { levelId, stars ->
+                                viewModel.recordCodingLevelCleared(levelId, stars)
+                            },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.MathShop -> MathShopCashierScreen(
+                            solvedCount = extras.mathShopSolvedCount,
+                            soundManager = viewModel.soundManager,
+                            onOrderServed = { stars -> viewModel.recordMathShopSolved(stars) },
+                            onBack = { viewModel.navigateBack() }
+                        )
+
+                        is AppScreen.IllustratedDictionary -> IllustratedDictionaryScreen(
+                            soundManager = viewModel.soundManager,
+                            onBack = { viewModel.navigateBack() }
+                        )
+
                         is AppScreen.MiniGamePlay -> {
-                            val found = CurriculumRepository.findLesson(currentScreen.lessonId)
+                            val found = CurriculumRepository.findLesson(screen.lessonId)
                             if (found != null) {
                                 val (subject, lesson) = found
                                 MiniGamePlayScreen(
                                     subject = subject,
                                     lesson = lesson,
-                                    gameType = currentScreen.gameType,
+                                    gameType = screen.gameType,
                                     soundManager = viewModel.soundManager,
+                                    autoReadQuestions = extras.autoReadQuestions,
+                                    onToggleAutoRead = { viewModel.toggleAutoReadQuestions() },
                                     onGameCompleted = { starsEarned ->
                                         viewModel.recordMiniGameCompletion(lesson.id, starsEarned)
                                     },
@@ -644,6 +1007,7 @@ private fun MainAdaptiveContent(
                                 EmptyFallbackScreen(onBack = { viewModel.navigateHome() })
                             }
                         }
+                    }
                     }
 
                     ToastOverlay(

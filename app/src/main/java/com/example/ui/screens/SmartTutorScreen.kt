@@ -60,13 +60,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.AiMediaRepository
+import com.example.ai.InteractiveStoryQuest
 import com.example.ai.SmartTutorRepository
 import com.example.ai.TutorChatMessage
 import com.example.audio.SoundManager
+import com.example.audio.TextToSpeechHelper
 import com.example.audio.rememberAiAudioPlayer
 import com.example.audio.rememberTextToSpeechHelper
 import com.example.data.CurriculumRepository
 import com.example.data.QuizQuestion
+import com.example.ui.components.SpeakQuestionButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -76,7 +79,9 @@ fun SmartTutorScreen(
     soundManager: SoundManager,
     tutorRepository: SmartTutorRepository,
     aiMediaRepository: AiMediaRepository? = null,
+    mistakeSamples: List<Pair<String, String>> = emptyList(),
     onPracticeQuizCompleted: (starsEarned: Long) -> Unit,
+    onStoryQuestCompleted: (starsEarned: Long) -> Unit = onPracticeQuizCompleted,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -95,7 +100,7 @@ fun SmartTutorScreen(
                     soundManager.playTap()
                     selectedTab = 0
                 },
-                text = { Text("💬 Pyet Ndihmësin") },
+                text = { Text("💬 Pyet") },
                 modifier = Modifier.testTag("tutor_tab_chat")
             )
             Tab(
@@ -104,8 +109,17 @@ fun SmartTutorScreen(
                     soundManager.playTap()
                     selectedTab = 1
                 },
-                text = { Text("✨ Gjenero Ushtrime") },
+                text = { Text("✨ Ushtrime") },
                 modifier = Modifier.testTag("tutor_tab_practice")
+            )
+            Tab(
+                selected = selectedTab == 2,
+                onClick = {
+                    soundManager.playTap()
+                    selectedTab = 2
+                },
+                text = { Text("📖 Përrallë AI") },
+                modifier = Modifier.testTag("tutor_tab_story")
             )
         }
 
@@ -128,20 +142,26 @@ fun SmartTutorScreen(
             }
         }
 
-        if (selectedTab == 0) {
-            TutorChatTab(
+        when (selectedTab) {
+            0 -> TutorChatTab(
                 studentName = studentName,
                 subjectName = selectedSubject.emri,
                 soundManager = soundManager,
                 tutorRepository = tutorRepository,
                 aiMediaRepository = aiMediaRepository
             )
-        } else {
-            TutorPracticeGeneratorTab(
+            1 -> TutorPracticeGeneratorTab(
                 subjectName = selectedSubject.emri,
+                mistakeSamples = mistakeSamples,
                 soundManager = soundManager,
                 tutorRepository = tutorRepository,
                 onPracticeQuizCompleted = onPracticeQuizCompleted
+            )
+            else -> TutorInteractiveStoryTab(
+                subjectName = selectedSubject.emri,
+                soundManager = soundManager,
+                tutorRepository = tutorRepository,
+                onStoryQuestCompleted = onStoryQuestCompleted
             )
         }
     }
@@ -245,12 +265,12 @@ private fun TutorChatTab(
                 TutorMessageBubble(
                     isUser = msg.isUser,
                     text = msg.text,
-                    isSpeaking = tts.isSpeaking,
+                    isSpeaking = tts.isSpeakingTag(msg.id),
                     isAiVoiceLoading = activeVoiceMsgId == msg.id,
                     hasAiVoice = aiMediaRepository != null,
                     onSpeakClick = {
                         aiAudioPlayer.stop()
-                        tts.speakOrStop(msg.text)
+                        tts.speakOrStop(msg.text, tag = msg.id)
                     },
                     onAiSpeakClick = {
                         if (aiAudioPlayer.isPlaying) {
@@ -436,11 +456,13 @@ private fun TutorMessageBubble(
 @Composable
 private fun TutorPracticeGeneratorTab(
     subjectName: String,
+    mistakeSamples: List<Pair<String, String>>,
     soundManager: SoundManager,
     tutorRepository: SmartTutorRepository,
     onPracticeQuizCompleted: (starsEarned: Long) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val tts = rememberTextToSpeechHelper()
     var topicInput by rememberSaveable { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -527,6 +549,40 @@ private fun TutorPracticeGeneratorTab(
                             Text("Gjenero 3 Pyetje Praktike")
                         }
                     }
+
+                    if (mistakeSamples.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = {
+                                soundManager.playTap()
+                                isGenerating = true
+                                errorMsg = null
+                                answers = emptyMap()
+                                rewardClaimed = false
+                                scope.launch {
+                                    try {
+                                        val (title, generated) = tutorRepository.generateMistakeBasedPractice(mistakeSamples)
+                                        generatedTitle = title
+                                        questions = generated
+                                        soundManager.playCelebration()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        errorMsg = e.localizedMessage ?: "Nuk u gjeneruan ushtrimet mbi gabimet."
+                                    } finally {
+                                        isGenerating = false
+                                    }
+                                }
+                            },
+                            enabled = !isGenerating,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("tutor_mistake_practice_btn")
+                        ) {
+                            Text("🔄 Ushtrime mbi Gabimet e Mia (${mistakeSamples.size})", fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
@@ -568,11 +624,25 @@ private fun TutorPracticeGeneratorTab(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "${qIdx + 1}. ${q.pyetja}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Text(
+                                text = "${qIdx + 1}. ${q.pyetja}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SpeakQuestionButton(
+                                tts = tts,
+                                tag = "practice_q_$qIdx",
+                                speechText = TextToSpeechHelper.buildQuestionSpeechText(q.pyetja, q.alternativat),
+                                soundManager = soundManager,
+                                testTagName = "tutor_practice_tts_$qIdx"
+                            )
+                        }
                         q.alternativat.forEachIndexed { altIdx, altText ->
                             val isCorrect = altIdx == q.indeksSakte
                             val isPicked = chosen == altIdx
@@ -590,6 +660,7 @@ private fun TutorPracticeGeneratorTab(
                                     .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .clickable(enabled = chosen == null) {
+                                        tts.stop()
                                         answers = answers + (qIdx to altIdx)
                                         if (isCorrect) {
                                             soundManager.playCorrect(1)
@@ -624,6 +695,253 @@ private fun TutorPracticeGeneratorTab(
                             }
                         }
 
+                        if (chosen != null) {
+                            Text(
+                                text = "💡 ${q.shpjegimi}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TutorInteractiveStoryTab(
+    subjectName: String,
+    soundManager: SoundManager,
+    tutorRepository: SmartTutorRepository,
+    onStoryQuestCompleted: (starsEarned: Long) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val tts = rememberTextToSpeechHelper()
+    var heroInput by rememberSaveable { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var storyQuest by remember { mutableStateOf<InteractiveStoryQuest?>(null) }
+    var answers by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
+    var rewarded by remember { mutableStateOf(false) }
+
+    val quickThemes = listOf("Shqiponja e Malit", "Roboti i Zgjuar", "Ylli i Hënës")
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("tutor_story_tab")
+    ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "📖 Përrallë Interaktive AI ($subjectName)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    OutlinedTextField(
+                        value = heroInput,
+                        onValueChange = { heroInput = it },
+                        singleLine = true,
+                        label = { Text("Personazhi ose tema (p.sh. Shqiponja, Dhelpra, Hëna)") },
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("tutor_story_hero_input")
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        quickThemes.forEach { preset ->
+                            FilterChip(
+                                selected = heroInput == preset,
+                                onClick = {
+                                    soundManager.playTap()
+                                    heroInput = preset
+                                },
+                                label = { Text(preset) }
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            soundManager.playTap()
+                            tts.stop()
+                            isLoading = true
+                            errorMsg = null
+                            answers = emptyMap()
+                            rewarded = false
+                            scope.launch {
+                                try {
+                                    val generated = tutorRepository.generateInteractiveStory(
+                                        subjectName = subjectName,
+                                        heroOrTheme = heroInput
+                                    )
+                                    storyQuest = generated
+                                    soundManager.playCelebration()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    errorMsg = e.localizedMessage ?: "Përralla nuk u gjenerua. Provo përsëri."
+                                } finally {
+                                    isLoading = false
+                                }
+                            }
+                        },
+                        enabled = !isLoading,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("tutor_generate_story_btn")
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Po shkruhet përralla...")
+                        } else {
+                            Text("✨ Krijo Përrallë + 2 Pyetje (+5 ⭐)", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (errorMsg != null) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = errorMsg.orEmpty(),
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            }
+        }
+
+        val activeQuest = storyQuest
+        if (activeQuest != null) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "📖 ${activeQuest.title}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SpeakQuestionButton(
+                                tts = tts,
+                                tag = "ai_story_read",
+                                speechText = "${activeQuest.title}. ${activeQuest.storyText}. Mësimi: ${activeQuest.moralLesson}",
+                                soundManager = soundManager,
+                                testTagName = "tutor_story_tts_btn"
+                            )
+                        }
+                        Text(
+                            text = activeQuest.storyText,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer
+                        ) {
+                            Text(
+                                text = "💡 Mesazhi: ${activeQuest.moralLesson}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            items(activeQuest.questions.indices.toList()) { qIdx ->
+                val q = activeQuest.questions[qIdx]
+                val chosen = answers[qIdx]
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "${qIdx + 1}. ${q.pyetja}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        q.alternativat.forEachIndexed { altIdx, altText ->
+                            val isCorrect = altIdx == q.indeksSakte
+                            val isPicked = chosen == altIdx
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = when {
+                                    chosen == null -> MaterialTheme.colorScheme.surfaceVariant
+                                    isCorrect -> MaterialTheme.colorScheme.tertiaryContainer
+                                    isPicked -> MaterialTheme.colorScheme.errorContainer
+                                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(enabled = chosen == null) {
+                                        answers = answers + (qIdx to altIdx)
+                                        if (isCorrect) soundManager.playCorrect(1) else soundManager.playWrong()
+                                        if (answers.size == activeQuest.questions.size && !rewarded) {
+                                            rewarded = true
+                                            val rightCount = activeQuest.questions.indices.count { i ->
+                                                answers[i] == activeQuest.questions[i].indeksSakte
+                                            }
+                                            val stars = if (rightCount >= 1) 5L else 3L
+                                            soundManager.playVictoryFanfare(rightCount == activeQuest.questions.size)
+                                            onStoryQuestCompleted(stars)
+                                        }
+                                    }
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.CenterStart,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                                ) {
+                                    Text(altText)
+                                }
+                            }
+                        }
                         if (chosen != null) {
                             Text(
                                 text = "💡 ${q.shpjegimi}",

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.data.AppThemeStyle
 import com.example.data.CurriculumRepository
 import com.example.data.StudentProfile
 
@@ -52,8 +53,11 @@ import com.example.data.StudentProfile
 @Composable
 fun ProfileDialog(
     profile: StudentProfile,
+    currentTheme: AppThemeStyle = AppThemeStyle.SKY,
+    onSelectTheme: (AppThemeStyle) -> Unit = {},
     onDismiss: () -> Unit,
     onSave: (name: String, avatar: String) -> Unit,
+    onOpenParentDashboard: () -> Unit = {},
     onResetProgress: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -150,6 +154,56 @@ fun ProfileDialog(
                     }
                 }
 
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "TEMA VIZUALE & DARK MODE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        AppThemeStyle.entries.forEach { style ->
+                            val selected = style == currentTheme
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                border = if (selected) {
+                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                } else null,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onSelectTheme(style) }
+                                    .testTag("profile_theme_${style.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(text = style.emoji, fontSize = 16.sp)
+                                    Text(
+                                        text = style.title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Button(
                     onClick = { onSave(nameInput, selectedAvatar) },
                     shape = RoundedCornerShape(16.dp),
@@ -161,6 +215,23 @@ fun ProfileDialog(
                     Text(
                         text = "Ruaj Ndryshimet",
                         style = MaterialTheme.typography.labelLarge
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onOpenParentDashboard()
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("open_parent_corner_button")
+                ) {
+                    Text(
+                        text = "👨‍👩‍👧 Këndi i Prindit & Raporti",
+                        fontWeight = FontWeight.Bold
                     )
                 }
 

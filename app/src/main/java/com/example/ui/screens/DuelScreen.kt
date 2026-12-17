@@ -51,8 +51,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.SoundManager
+import com.example.audio.TextToSpeechHelper
+import com.example.audio.rememberTextToSpeechHelper
 import com.example.data.CurriculumRepository
 import com.example.data.QuizQuestion
+import com.example.ui.components.AutoReadToggleChip
+import com.example.ui.components.SpeakQuestionButton
 
 private enum class DuelPhase { SETUP, PLAYING, FINISHED }
 
@@ -60,11 +64,14 @@ private enum class DuelPhase { SETUP, PLAYING, FINISHED }
 fun DuelScreen(
     defaultPlayerOneName: String,
     soundManager: SoundManager,
+    autoReadQuestions: Boolean = false,
+    onToggleAutoRead: (() -> Unit)? = null,
     onDuelCompleted: (starsEarned: Long) -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
+    val tts = rememberTextToSpeechHelper()
     var phase by rememberSaveable { mutableStateOf(DuelPhase.SETUP) }
     var p1Name by rememberSaveable { mutableStateOf(defaultPlayerOneName.ifBlank { "Lojtari 1" }) }
     var p2Name by rememberSaveable { mutableStateOf("Shoku im") }
@@ -209,6 +216,15 @@ fun DuelScreen(
             val activeEmoji = if (isPlayerOneTurn) p1Avatar else p2Avatar
             val roundNum = (turnIndex / 2) + 1
             val isAnswered = selectedOption != null
+            val speechTag = "duel_q_$turnIndex"
+            val speechText = remember(question) {
+                TextToSpeechHelper.buildQuestionSpeechText(question.pyetja, question.alternativat)
+            }
+            LaunchedEffect(turnIndex, autoReadQuestions, phase) {
+                if (autoReadQuestions && phase == DuelPhase.PLAYING && !isAnswered) {
+                    tts.speak(speechText, tag = speechTag)
+                }
+            }
 
             Column(
                 modifier = Modifier
@@ -257,11 +273,40 @@ fun DuelScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = question.pyetja,
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(18.dp)
-                    )
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (onToggleAutoRead != null) {
+                                AutoReadToggleChip(
+                                    enabled = autoReadQuestions,
+                                    onToggle = {
+                                        if (autoReadQuestions) tts.stop()
+                                        onToggleAutoRead()
+                                    },
+                                    testTagName = "duel_auto_read_toggle"
+                                )
+                            } else {
+                                Spacer(modifier = Modifier.width(1.dp))
+                            }
+                            SpeakQuestionButton(
+                                tts = tts,
+                                tag = speechTag,
+                                speechText = speechText,
+                                soundManager = soundManager,
+                                testTagName = "duel_tts_button"
+                            )
+                        }
+                        Text(
+                            text = question.pyetja,
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                    }
                 }
 
                 question.alternativat.forEachIndexed { idx, opt ->
@@ -282,6 +327,7 @@ fun DuelScreen(
                             .heightIn(min = 52.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .clickable(enabled = !isAnswered) {
+                                tts.stop()
                                 selectedOption = idx
                                 if (isCorrect) {
                                     soundManager.playCorrect(1)

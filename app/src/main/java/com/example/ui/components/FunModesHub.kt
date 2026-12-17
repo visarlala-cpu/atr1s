@@ -35,6 +35,33 @@ import androidx.compose.ui.unit.sp
 fun FunModesHub(
     availableStars: Long,
     blitzHighScore: Int,
+    unlockedMapStops: Int,
+    solvedLabsCount: Int,
+    petName: String,
+    petEmoji: String,
+    ownedStickersCount: Int = 0,
+    wordGameBestScore: Int = 0,
+    solvedTimeErasCount: Int = 0,
+    exploredPlanetsCount: Int = 0,
+    solvedEcoQuizzesCount: Int = 0,
+    fractionGeoBestScore: Int = 0,
+    solvedIslandsCount: Int = 0,
+    storyTheaterCreations: Int = 0,
+    onOpenStickerShop: () -> Unit = {},
+    onOpenWordGame: () -> Unit = {},
+    onOpenTimeMachine: () -> Unit = {},
+    onOpenPlanetarium: () -> Unit = {},
+    onOpenEcoCity: () -> Unit = {},
+    onOpenFractionGeo: () -> Unit = {},
+    onOpenTreasureIsland: () -> Unit = {},
+    onOpenStoryTheater: () -> Unit = {},
+    onOpenLeaderboard: () -> Unit,
+    onOpenMathRocket: () -> Unit,
+    onOpenMusicPiano: () -> Unit,
+    onOpenArtDrawing: () -> Unit,
+    onOpenAlbaniaMap: () -> Unit,
+    onOpenScienceLab: () -> Unit,
+    onOpenPetGarden: () -> Unit,
     onOpenDuel: () -> Unit,
     onOpenBlitz: () -> Unit,
     onOpenFlashcards: () -> Unit,
@@ -55,6 +82,141 @@ fun FunModesHub(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            HubActionCard(
+                emoji = "🎟️",
+                title = "Albumi & Dyqani",
+                subtitle = "$ownedStickersCount/24 stikerë • $availableStars ⭐",
+                containerColor = Color(0xFFFEF3C7),
+                accentColor = Color(0xFFB45309),
+                tag = "hub_sticker_shop",
+                onClick = onOpenStickerShop
+            )
+            HubActionCard(
+                emoji = "🔤",
+                title = "Gara e Fjalëve",
+                subtitle = "Rekordi: $wordGameBestScore pikë",
+                containerColor = Color(0xFFDCFCE7),
+                accentColor = Color(0xFF15803D),
+                tag = "hub_word_game",
+                onClick = onOpenWordGame
+            )
+            HubActionCard(
+                emoji = "⏳",
+                title = "Makina e Kohës",
+                subtitle = "$solvedTimeErasCount/5 epoka",
+                containerColor = Color(0xFFE0E7FF),
+                accentColor = Color(0xFF4338CA),
+                tag = "hub_time_machine",
+                onClick = onOpenTimeMachine
+            )
+            HubActionCard(
+                emoji = "🌌",
+                title = "Planetariumi",
+                subtitle = "$exploredPlanetsCount/8 planetë",
+                containerColor = Color(0xFF1E1B4B).copy(alpha = 0.14f),
+                accentColor = Color(0xFF312E81),
+                tag = "hub_planetarium",
+                onClick = onOpenPlanetarium
+            )
+            HubActionCard(
+                emoji = "🌿",
+                title = "Qyteti Ekologjik",
+                subtitle = "$solvedEcoQuizzesCount/4 sfida",
+                containerColor = Color(0xFFDCFCE7),
+                accentColor = Color(0xFF047857),
+                tag = "hub_eco_city",
+                onClick = onOpenEcoCity
+            )
+            HubActionCard(
+                emoji = "⚖️",
+                title = "Thyesat & Gjeometria",
+                subtitle = "Rekordi: $fractionGeoBestScore pikë",
+                containerColor = Color(0xFFDBEAFE),
+                accentColor = Color(0xFF1D4ED8),
+                tag = "hub_fraction_geo",
+                onClick = onOpenFractionGeo
+            )
+            HubActionCard(
+                emoji = "🧭",
+                title = "Ishulli i Thesarit",
+                subtitle = "$solvedIslandsCount/4 thesare",
+                containerColor = Color(0xFFFEF3C7),
+                accentColor = Color(0xFFB45309),
+                tag = "hub_treasure_island",
+                onClick = onOpenTreasureIsland
+            )
+            HubActionCard(
+                emoji = "🎭",
+                title = "Teatri i Përrallave",
+                subtitle = "$storyTheaterCreations shfaqje",
+                containerColor = Color(0xFFFCE7F3),
+                accentColor = Color(0xFFBE185D),
+                tag = "hub_story_theater",
+                onClick = onOpenStoryTheater
+            )
+            HubActionCard(
+                emoji = "🏆",
+                title = "Renditja Live",
+                subtitle = "Krahaso yjet e klasës",
+                containerColor = Color(0xFFEDE9FE),
+                accentColor = Color(0xFF5B21B6),
+                tag = "hub_leaderboard",
+                onClick = onOpenLeaderboard
+            )
+            HubActionCard(
+                emoji = "🚀",
+                title = "Raketa Matematike",
+                subtitle = "Shumëzim & thyesa",
+                containerColor = Color(0xFFE0E7FF),
+                accentColor = Color(0xFF3730A3),
+                tag = "hub_math_rocket",
+                onClick = onOpenMathRocket
+            )
+            HubActionCard(
+                emoji = "🎹",
+                title = "Piano & Ritmi",
+                subtitle = "Luaj notat muzikore",
+                containerColor = Color(0xFFF3E8FF),
+                accentColor = Color(0xFF7E22CE),
+                tag = "hub_music_piano",
+                onClick = onOpenMusicPiano
+            )
+            HubActionCard(
+                emoji = "🎨",
+                title = "Studio Vizatimi",
+                subtitle = "Pikturo & ngjyros",
+                containerColor = Color(0xFFFCE7F3),
+                accentColor = Color(0xFFBE185D),
+                tag = "hub_art_drawing",
+                onClick = onOpenArtDrawing
+            )
+            HubActionCard(
+                emoji = "🗺️",
+                title = "Harta e Shqipërisë",
+                subtitle = "$unlockedMapStops/10 qytete",
+                containerColor = Color(0xFFCCFBF1),
+                accentColor = Color(0xFF0F766E),
+                tag = "hub_albania_map",
+                onClick = onOpenAlbaniaMap
+            )
+            HubActionCard(
+                emoji = "🧪",
+                title = "Laboratori",
+                subtitle = "$solvedLabsCount/4 eksperimente",
+                containerColor = Color(0xFFE0F2FE),
+                accentColor = Color(0xFF0369A1),
+                tag = "hub_science_lab",
+                onClick = onOpenScienceLab
+            )
+            HubActionCard(
+                emoji = petEmoji,
+                title = "Kopshti: $petName",
+                subtitle = "Ushqe & rrit shokun",
+                containerColor = Color(0xFFFFEDD5),
+                accentColor = Color(0xFFC2410C),
+                tag = "hub_pet_garden",
+                onClick = onOpenPetGarden
+            )
             HubActionCard(
                 emoji = "🤖",
                 title = "Ndihmësi AI",

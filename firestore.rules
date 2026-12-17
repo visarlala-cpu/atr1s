@@ -70,6 +70,27 @@ service cloud.firestore {
              incoming().diff(existing()).affectedKeys().hasOnly(['totalStars', 'quizzesCompleted', 'gamesCompleted', 'completedLessonIds', 'updatedAt']);
     }
 
+    function isValidLeaderboardEntry(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.studentName is string &&
+             data.studentName.size() >= 1 &&
+             data.studentName.size() <= 30 &&
+             data.avatarEmoji is string &&
+             data.avatarEmoji.size() >= 1 &&
+             data.avatarEmoji.size() <= 16 &&
+             data.totalStars is int &&
+             data.totalStars >= 0 &&
+             data.totalStars <= 100000 &&
+             data.lessonsCount is int &&
+             data.lessonsCount >= 0 &&
+             data.lessonsCount <= 400 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
       allow list: if isSignedIn() && request.auth.uid == userId;
@@ -100,6 +121,36 @@ service cloud.firestore {
                          isProgressAdvanceAction() ||
                          isProgressResetAction()
                        );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && existing().totalStars is int && existing().totalStars >= 0;
+      allow list: if isSignedIn() && existing().totalStars is int && existing().totalStars >= 0;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().keys().hasAll([
+                         'userId', 'studentName', 'avatarEmoji',
+                         'totalStars', 'lessonsCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'studentName', 'avatarEmoji',
+                         'totalStars', 'lessonsCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLeaderboardEntry(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidLeaderboardEntry(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'studentName', 'avatarEmoji', 'totalStars', 'lessonsCount', 'updatedAt'
+                       ]);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }

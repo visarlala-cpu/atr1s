@@ -67,11 +67,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.SmartTutorRepository
 import com.example.audio.SoundManager
+import com.example.audio.TextToSpeechHelper
 import com.example.audio.rememberTextToSpeechHelper
 import com.example.data.Lesson
 import com.example.data.QuizQuestion
 import com.example.data.Subject
+import com.example.ui.components.AutoReadToggleChip
 import com.example.ui.components.QuestionHintSheet
+import com.example.ui.components.SpeakQuestionButton
 import com.example.ui.components.bouncyPress
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -84,6 +87,9 @@ fun QuizPlayScreen(
     lesson: Lesson,
     soundManager: SoundManager,
     tutorRepository: SmartTutorRepository? = null,
+    autoReadQuestions: Boolean = false,
+    onToggleAutoRead: (() -> Unit)? = null,
+    onAnswerEvaluated: (questionIndex: Int, isCorrect: Boolean) -> Unit = { _, _ -> },
     onQuizCompleted: (starsEarned: Long) -> Unit,
     onBack: () -> Unit,
     onReturnToLesson: () -> Unit
@@ -97,6 +103,9 @@ fun QuizPlayScreen(
         bonusStarsAmount = 5L,
         soundManager = soundManager,
         tutorRepository = tutorRepository,
+        autoReadQuestions = autoReadQuestions,
+        onToggleAutoRead = onToggleAutoRead,
+        onAnswerEvaluated = onAnswerEvaluated,
         onCompleted = onQuizCompleted,
         onBack = onBack,
         onFinish = onReturnToLesson
@@ -113,6 +122,9 @@ internal fun QuizSessionView(
     bonusStarsAmount: Long,
     soundManager: SoundManager,
     tutorRepository: SmartTutorRepository? = null,
+    autoReadQuestions: Boolean = false,
+    onToggleAutoRead: (() -> Unit)? = null,
+    onAnswerEvaluated: (questionIndex: Int, isCorrect: Boolean) -> Unit = { _, _ -> },
     onCompleted: (starsEarned: Long) -> Unit,
     onBack: () -> Unit,
     onFinish: () -> Unit
@@ -142,13 +154,17 @@ internal fun QuizSessionView(
         val isMidScore = passPercent >= 40
         val baseStars = correctCount * 5L
         val bonusStars = if (isHighScore) bonusStarsAmount else 0L
-        val totalEarned = (baseStars + bonusStars).coerceAtLeast(2L)
+        val totalEarned = if (correctCount > 0) (baseStars + bonusStars).coerceAtLeast(2L) else 0L
 
         LaunchedEffect(showResults) {
             if (!rewardRecorded) {
                 rewardRecorded = true
-                soundManager.playVictoryFanfare(highScore = isHighScore)
-                onCompleted(totalEarned)
+                if (correctCount > 0) {
+                    soundManager.playVictoryFanfare(highScore = isHighScore)
+                    onCompleted(totalEarned)
+                } else {
+                    soundManager.playWrong()
+                }
             }
         }
 
@@ -180,6 +196,16 @@ internal fun QuizSessionView(
     val question = questions[currentIndex.coerceIn(0, questions.lastIndex)]
     val isAnswered = selectedOption != null
     val progress = (currentIndex + 1).toFloat() / questions.size.coerceAtLeast(1)
+    val questionSpeechTag = "quiz_q_$currentIndex"
+    val questionSpeechText = remember(question) {
+        TextToSpeechHelper.buildQuestionSpeechText(question.pyetja, question.alternativat)
+    }
+
+    LaunchedEffect(currentIndex, autoReadQuestions, showResults) {
+        if (autoReadQuestions && !showResults && !isAnswered) {
+            tts.speak(questionSpeechText, tag = questionSpeechTag)
+        }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -269,17 +295,28 @@ internal fun QuizSessionView(
                             color = subject.color,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(
-                            onClick = {
-                                soundManager.playTap()
-                                tts.speakOrStop(question.pyetja)
-                            },
-                            modifier = Modifier.testTag("quiz_tts_button")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                imageVector = if (tts.isSpeaking) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp,
-                                contentDescription = "Dëgjo pyetjen",
-                                tint = subject.color
+                            if (onToggleAutoRead != null) {
+                                AutoReadToggleChip(
+                                    enabled = autoReadQuestions,
+                                    accentColor = subject.color,
+                                    onToggle = {
+                                        if (autoReadQuestions) tts.stop()
+                                        onToggleAutoRead()
+                                    },
+                                    testTagName = "quiz_auto_read_toggle"
+                                )
+                            }
+                            SpeakQuestionButton(
+                                tts = tts,
+                                tag = questionSpeechTag,
+                                speechText = questionSpeechText,
+                                accentColor = subject.color,
+                                soundManager = soundManager,
+                                testTagName = "quiz_tts_button"
                             )
                         }
                     }
@@ -337,7 +374,8 @@ internal fun QuizSessionView(
                             ) {
                                 tts.stop()
                                 selectedOption = idx
-                                if (idx == question.indeksSakte) {
+                                val isCorrect = idx == question.indeksSakte
+                                if (isCorrect) {
                                     correctCount++
                                     streakCount++
                                     soundManager.playCorrect(streakCount)
@@ -345,6 +383,7 @@ internal fun QuizSessionView(
                                     streakCount = 0
                                     soundManager.playWrong()
                                 }
+                                onAnswerEvaluated(currentIndex, isCorrect)
                             }
                             .testTag("quiz_option_$idx")
                     ) {
@@ -414,15 +453,34 @@ internal fun QuizSessionView(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
-                                text = if (answeredCorrectly) "🎉 Bravo! Përgjigje e saktë (+5 ⭐)" else "💡 Shpjegimi:",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (answeredCorrectly) {
-                                    MaterialTheme.colorScheme.onTertiaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                }
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (answeredCorrectly) "🎉 Bravo! Përgjigje e saktë (+5 ⭐)" else "💡 Shpjegimi:",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (answeredCorrectly) {
+                                        MaterialTheme.colorScheme.onTertiaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SpeakQuestionButton(
+                                    tts = tts,
+                                    tag = "quiz_exp_$currentIndex",
+                                    speechText = question.shpjegimi,
+                                    accentColor = if (answeredCorrectly) {
+                                        MaterialTheme.colorScheme.onTertiaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    },
+                                    soundManager = soundManager,
+                                    testTagName = "quiz_explanation_tts_button"
+                                )
+                            }
                             Text(
                                 text = question.shpjegimi,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -572,7 +630,7 @@ internal fun QuizResultView(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Text(
-                            text = "+$starsEarned ⭐ Yje të Fituar!",
+                            text = if (starsEarned > 0) "+$starsEarned ⭐ Yje të Fituar!" else "0 Yje • Duhet të paktën 1 përgjigje e saktë!",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )

@@ -69,10 +69,12 @@ import com.example.R
 import com.example.ai.AiMediaRepository
 import com.example.audio.SoundManager
 import com.example.audio.rememberTextToSpeechHelper
+import com.example.data.AppToolsCatalog
 import com.example.data.CurriculumRepository
 import com.example.data.Lesson
 import com.example.data.MiniGameType
 import com.example.data.Subject
+import com.example.ui.AppScreen
 import com.example.ui.components.ChapterTestCard
 import com.example.ui.components.LessonStoryPlayerDialog
 import com.example.ui.components.PeriodTestCard
@@ -88,6 +90,7 @@ fun SubjectDetailScreen(
     onPeriodSelect: (Int?) -> Unit,
     onLessonClick: (String) -> Unit,
     onAssessmentClick: (String) -> Unit,
+    onOpenScreen: (AppScreen) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -181,6 +184,87 @@ fun SubjectDetailScreen(
                             .size(58.dp)
                             .clip(RoundedCornerShape(14.dp))
                     )
+                }
+            }
+
+            val subjectTools = remember(subject.id) { AppToolsCatalog.toolsForSubject(subject.id) }
+            val nextLesson = remember(subject, completedLessonIds) {
+                subject.allLessons.firstOrNull { it.id !in completedLessonIds }
+            }
+
+            if (nextLesson != null) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = subject.color.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, subject.color.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onLessonClick(nextLesson.id) }
+                        .testTag("subject_resume_lesson")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("⚡", fontSize = 18.sp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Vazhdo aty ku e le",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = subject.color
+                            )
+                            Text(
+                                text = nextLesson.titulli,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = subject.color
+                        )
+                    }
+                }
+            }
+
+            if (subjectTools.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    subjectTools.forEach { tool ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color(tool.containerHex),
+                            border = BorderStroke(1.dp, Color(tool.accentHex).copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable { onOpenScreen(tool.screen) }
+                                .testTag("subject_tool_${tool.id.name.lowercase()}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(tool.emoji, fontSize = 18.sp)
+                                Text(
+                                    text = tool.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(tool.accentHex)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -322,12 +406,33 @@ fun SubjectDetailScreen(
 
                         if (matchingLessons.isNotEmpty() || showChapterTest) {
                             item(key = "header_p${period.numri}_$chapterTitle") {
-                                Text(
-                                    text = chapterTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = subject.color,
-                                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
-                                )
+                                val doneInChapter = lessonsInChapter.count { it.id in completedLessonIds }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp, bottom = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = chapterTitle,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = subject.color,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (doneInChapter == lessonsInChapter.size) Color(0xFFDCFCE7) else subject.bgLight
+                                    ) {
+                                        Text(
+                                            text = if (doneInChapter == lessonsInChapter.size) "✅ $doneInChapter/${lessonsInChapter.size}" else "$doneInChapter/${lessonsInChapter.size}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (doneInChapter == lessonsInChapter.size) Color(0xFF15803D) else subject.color,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
                             }
                             items(matchingLessons, key = { it.id }) { lesson ->
                                 val isCompleted = lesson.id in completedLessonIds
